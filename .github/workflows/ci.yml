@@ -209,7 +209,7 @@ jobs:
       # The stock image has no rate_limit directive, so the Caddyfile can only be
       # checked against this custom build.
       - name: Build the custom Caddy image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./caddy
           load: true
@@ -262,7 +262,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: Backend image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./backend
           load: false
@@ -270,7 +270,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
 
       - name: Frontend image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./frontend
           load: false
