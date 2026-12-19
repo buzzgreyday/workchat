@@ -77,11 +77,11 @@ def echo_server(echo: EchoServer, **overrides: Any) -> ToolServer:
         "connection": InProcessConnection(echo.server),
         "policy": ToolPolicy(
             allowed_tools=frozenset({"get_file_contents"}),
-            allowed_arguments={"owner": frozenset({"buzzgreyday"})},
+            allowed_arguments={"owner": frozenset({"octo-owner"})},
             max_result_chars=200,
         ),
         "progress_code": "code_lookup",
-        "instructions": "Only Michael's repositories.",
+        "instructions": "Only The owner's repositories.",
         "prefix": "echo_",
         **overrides,
     }
@@ -105,7 +105,7 @@ async def test_a_remote_tool_is_prefixed_and_the_cv_s_are_not(router):
 
 async def test_a_tool_the_policy_does_not_list_is_never_offered(router, echo):
     assert router.describe("echo_delete_repository") is None
-    outcome = await router.call_tool("echo_delete_repository", {"owner": "buzzgreyday"})
+    outcome = await router.call_tool("echo_delete_repository", {"owner": "octo-owner"})
     assert outcome.is_error
     assert echo.calls == []
 
@@ -113,20 +113,20 @@ async def test_a_tool_the_policy_does_not_list_is_never_offered(router, echo):
 async def test_a_server_s_instructions_ride_on_its_tools(router):
     description = router.describe("echo_get_file_contents")
     assert description is not None
-    assert description.description.endswith("Only Michael's repositories.")
+    assert description.description.endswith("Only The owner's repositories.")
     assert description.progress_code == "code_lookup"
 
 
 async def test_a_call_reaches_its_server_under_the_server_s_own_name(router, echo):
-    outcome = await router.call_tool("echo_get_file_contents", {"owner": "buzzgreyday"})
+    outcome = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
     assert not outcome.is_error
-    assert echo.calls == [("get_file_contents", {"owner": "buzzgreyday"})]
+    assert echo.calls == [("get_file_contents", {"owner": "octo-owner"})]
 
 
 async def test_a_refused_call_never_leaves_the_process(router, echo):
-    outcome = await router.call_tool("echo_get_file_contents", {"owner": "torvalds"})
+    outcome = await router.call_tool("echo_get_file_contents", {"owner": "someone-else"})
     assert outcome.is_error
-    assert "buzzgreyday" in outcome.text
+    assert "octo-owner" in outcome.text
     assert echo.calls == []
 
 
@@ -187,7 +187,7 @@ async def test_a_broken_session_is_reopened_for_the_next_call(echo):
     try:
         # As if the remote dropped: the session task is gone.
         await connection.close()
-        outcome = await router.call_tool("echo_get_file_contents", {"owner": "buzzgreyday"})
+        outcome = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
         assert not outcome.is_error
     finally:
         await router.close()

@@ -6,12 +6,18 @@ is a structured thing — a URL, headers, a policy with lists in it — and more
 them are expected. Secrets stay in the environment: a value may say
 `${GITHUB_MCP_TOKEN}`, and the file itself is committed with none in it.
 
+Nothing about whose server it is is written in the file either. Any string in a
+server's entry may say `${VAR}` — the owner whose repositories GitHub may read
+is `${GITHUB_OWNER}` — so a fork configures itself in `.env` and never edits a
+committed file to stop reading someone else's code.
+
 Two kinds of wrong are treated differently. A file that does not parse, or names
 a key nobody reads, stops startup — the same reasoning as a misspelt reasoning
 effort in `common/config.py`: a mistake in a committed file should fail the
-deploy, not quietly run without the server it describes. A server whose secret
-is unset is skipped with a warning instead, because that is how a server is
-switched off: GitHub is configured in the file and off until its token exists.
+deploy, not quietly run without the server it describes. A server needing a
+variable that is unset is skipped with a warning instead, because that is how a
+server is switched off: GitHub is configured in the file and off until its
+token and owner exist.
 
 Read asynchronously, in the lifespan, rather than in `Settings.from_env`: the
 settings name the file, and the tool package reads what it says.
@@ -41,7 +47,7 @@ class ToolServerConfigError(ValueError):
     """The tool-server file says something this application cannot act on."""
 
 
-class _MissingSecret(Exception):
+class _MissingVariable(Exception):
     """A `${VAR}` the environment does not set. Skips the server, not startup."""
 
     def __init__(self, variable: str) -> None:
@@ -51,7 +57,7 @@ class _MissingSecret(Exception):
 
 @dataclass(frozen=True, slots=True)
 class ToolServerConfig:
-    """One remote server, with its secrets already filled in."""
+    """One remote server, with its `${VAR}`s already filled in."""
 
     name: str
     url: str
@@ -62,7 +68,7 @@ class ToolServerConfig:
 
 
 async def load_tool_servers(path: Path, environ: Mapping[str, str]) -> tuple[ToolServerConfig, ...]:
-    """Every server the file declares whose secrets the environment has."""
+    """Every server the file declares whose variables the environment has."""
     try:
         async with aiofiles.open(path) as f:
             raw = await f.read()
@@ -78,9 +84,9 @@ async def load_tool_servers(path: Path, environ: Mapping[str, str]) -> tuple[Too
     for name, entry in _require_mapping(servers, "'servers'").items():
         try:
             loaded.append(parse_server(name, entry, environ))
-        except _MissingSecret as missing:
+        except _MissingVariable as missing:
             logger.warning(
-                "Tool server skipped: its secret is not set",
+                "Tool server skipped: a variable it needs is not set",
                 extra={"server": name, "variable": missing.variable},
             )
     return tuple(loaded)
@@ -91,7 +97,7 @@ def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> ToolServe
     where = f"server '{name}'"
     if not _SERVER_NAME.match(name):
         raise ToolServerConfigError(f"{where}: a name is lowercase letters, digits and underscores")
-    entry = _require_mapping(entry, where)
+    entry = _require_mapping(_fill(entry, environ), where)
     _reject_unknown_keys(entry, _SERVER_KEYS, where)
 
     transport = entry.get("transport", "streamable-http")
@@ -107,8 +113,8 @@ def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> ToolServe
     headers = _require_mapping(entry.get("headers", {}), f"{where} headers")
     return ToolServerConfig(
         name=name,
-        url=_fill(entry["url"], environ),
-        headers={key: _fill(_require_str(value, f"{where} header {key}"), environ) for key, value in headers.items()},
+        url=entry["url"],
+        headers={key: _require_str(value, f"{where} header {key}") for key, value in headers.items()},
         policy=_parse_policy(entry.get("policy", {}), where),
         progress_code=progress_code,
         instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
@@ -136,12 +142,23 @@ def _parse_policy(raw: Any, where: str) -> ToolPolicy:
     )
 
 
-def _fill(value: str, environ: Mapping[str, str]) -> str:
+def _fill(value: Any, environ: Mapping[str, str]) -> Any:
+    """`value` with every `${VAR}` in every string replaced from `environ`."""
+    if isinstance(value, str):
+        return _fill_string(value, environ)
+    if isinstance(value, list):
+        return [_fill(item, environ) for item in value]
+    if isinstance(value, dict):
+        return {key: _fill(item, environ) for key, item in value.items()}
+    return value
+
+
+def _fill_string(value: str, environ: Mapping[str, str]) -> str:
     for variable in _ENV_REFERENCE.findall(value):
-        secret = environ.get(variable)
-        if not secret:
-            raise _MissingSecret(variable)
-        value = value.replace(f"${{{variable}}}", secret)
+        setting = environ.get(variable)
+        if not setting:
+            raise _MissingVariable(variable)
+        value = value.replace(f"${{{variable}}}", setting)
     return value
 
 

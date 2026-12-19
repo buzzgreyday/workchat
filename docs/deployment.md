@@ -193,7 +193,7 @@ endpoints answer 404 and the chat goes back to asking for a link.
 
 ## GitHub in the chat
 
-Off until you give it a token. The chat can then read your public repositories
+Off until you give it a token and an owner. The chat can then read your public repositories
 — files, commits, code search — to show the code behind something the CV says.
 It connects to GitHub's hosted MCP server, so nothing new runs on the host.
 
@@ -201,15 +201,22 @@ It connects to GitHub's hosted MCP server, so nothing new runs on the host.
    github.com → Settings → Developer settings: resource owner yourself,
    **Public repositories (read-only)**, no other permissions, an expiry you will
    remember to renew.
-2. In `backend/.env`: `GITHUB_MCP_TOKEN=github_pat_…`
+2. In `backend/.env`:
+   ```
+   GITHUB_MCP_TOKEN=github_pat_…
+   GITHUB_OWNER=your-github-handle
+   ```
+   `GITHUB_OWNER` is the only account whose repositories the chat may read or
+   search. Nothing in the repository names one, so a fork reads its own
+   owner's code and never the author's.
 3. `docker compose -f docker-compose.prod.yaml up -d backend`. The log says
-   `Tool server connected` with the github tools listed; without a token it
-   says `Tool server skipped`.
+   `Tool server connected` with the github tools listed; without the token or
+   the owner it says `Tool server skipped`.
 
-What it may read is in `backend/tool-servers.json`: which tools, which owner
-(`allowed_arguments.owner`, `search_owners`), and how long a result may be.
-**A fork must change the owner there**, or its chat reads the author's
-repositories. `TOOL_SERVERS_PATH` points at a different file. The file is part
+What it may read is in `backend/tool-servers.json`: which tools, and how long a
+result may be. Any string there may say `${VAR}` and is filled from the
+environment, which is how the owner gets in. `TOOL_SERVERS_PATH` points at a
+different file. The file is part
 of the image, so changing it takes a rebuild — which a deploy does anyway.
 
 If GitHub is down at startup the backend starts without it and says so in the

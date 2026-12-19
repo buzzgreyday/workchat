@@ -109,10 +109,11 @@ run_turn            the loop
 
 Nothing in `app/services/chat/` imports `mcp`, and nothing in
 `app/services/tools/` imports `openai`. Adding a capability is a server in
-`backend/tool-servers.json`, not code: its URL, its headers with secrets as
-`${VAR}`, which of its tools to offer, which values arguments may take, a cap on
-result size and the progress code to show. A server whose secret is unset is
-skipped, which is how GitHub is off by default; a file that cannot be read stops
+`backend/tool-servers.json`, not code: its URL, its headers, which of its tools to offer, which values arguments may take, a cap on
+result size and the progress code to show. Any string may say `${VAR}`, so
+secrets and the owner's account come from the environment and the file names
+nobody. A server needing a variable that is unset is skipped, which is how
+GitHub is off by default; a file that cannot be read stops
 startup. The alternative — an environment variable per setting per server — was
 fine for one server and does not hold lists.
 

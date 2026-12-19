@@ -14,8 +14,8 @@ GITHUB = {
     "progress_code": "code_lookup",
     "policy": {
         "allowed_tools": ["get_file_contents"],
-        "allowed_arguments": {"owner": ["BuzzGreyday"]},
-        "search_owners": ["buzzgreyday"],
+        "allowed_arguments": {"owner": ["Octo-Owner"]},
+        "search_owners": ["octo-owner"],
         "max_result_chars": 100,
     },
 }
@@ -33,7 +33,7 @@ async def test_a_secret_is_filled_from_the_environment(tmp_path):
     assert server.headers["Authorization"] == "Bearer t0ken"
     assert server.progress_code == "code_lookup"
     assert server.policy.allowed_tools == frozenset({"get_file_contents"})
-    assert server.policy.allowed_arguments["owner"] == frozenset({"buzzgreyday"})
+    assert server.policy.allowed_arguments["owner"] == frozenset({"octo-owner"})
 
 
 async def test_a_server_without_its_secret_is_switched_off_not_fatal(tmp_path):
@@ -76,9 +76,32 @@ async def test_a_missing_file_stops_startup(tmp_path):
         await load_tool_servers(tmp_path / "absent.json", {})
 
 
+async def test_a_variable_fills_any_string_in_the_entry(tmp_path):
+    """Whose server it is lives in the environment, not in a committed file."""
+    entry = {
+        **GITHUB,
+        "instructions": "Only ${GITHUB_OWNER}'s repositories.",
+        "policy": {"allowed_arguments": {"owner": ["${GITHUB_OWNER}"]}, "search_owners": ["${GITHUB_OWNER}"]},
+    }
+    (server,) = await load(
+        tmp_path, {"servers": {"github": entry}}, {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "Octo-Owner"}
+    )
+    assert server.instructions == "Only Octo-Owner's repositories."
+    assert server.policy.allowed_arguments["owner"] == frozenset({"octo-owner"})
+    assert server.policy.search_owners == ("Octo-Owner",)
+
+
 async def test_the_committed_file_loads(tmp_path):
     """The file the deploy ships with, which is also how GitHub is described."""
-    (github,) = await load_tool_servers(BACKEND_DIR / "tool-servers.json", {"GITHUB_MCP_TOKEN": "t"})
+    environ = {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"}
+    (github,) = await load_tool_servers(BACKEND_DIR / "tool-servers.json", environ)
     assert github.headers["X-MCP-Readonly"] == "true"
-    assert github.policy.allowed_arguments["owner"] == frozenset({"buzzgreyday"})
+    assert github.policy.allowed_arguments["owner"] == frozenset({"octo-owner"})
+    assert github.policy.search_owners == ("octo-owner",)
+    assert "octo-owner" in github.instructions
     assert github.progress_code == "code_lookup"
+
+
+async def test_the_committed_file_names_no_owner_of_its_own(tmp_path):
+    """Without an owner set, GitHub stays off rather than reading anyone's."""
+    assert await load_tool_servers(BACKEND_DIR / "tool-servers.json", {"GITHUB_MCP_TOKEN": "t"}) == ()
