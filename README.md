@@ -283,7 +283,7 @@ Every tool the model can call reaches it over MCP. Two lists decide which:
 | Section | What it holds |
 | --- | --- |
 | `in_process` | Servers that run inside the backend, from a fixed registry. Each has `enabled: true/false`, its own `options`, an optional `policy` and `connection` block. Today: `github_stats`. |
-| `remote` | Servers reached over the network: URL, headers, a `policy` (tools offered, allowed argument values and patterns, refused search syntax, result size) and a `connection` block (timeouts, retry interval). Today: `github`. |
+| `remote` | Servers reached over the network: URL, headers, a `policy` (tools offered, allowed argument values and patterns, refused search syntax, result size), a `connection` block (timeouts, retry interval) and `result_notes`, a sentence appended to a tool's results. Today: `github`. |
 | `budget` | `tool_results_chars` per kind of grant — how much tool output the model has already read goes back to it on each call. `link` is the default; `trial` is tighter. Over it, results are trimmed down to `trim_to_fraction` of it. No budget may be smaller than one server's largest result. |
 
 Any string in the file may say `${VAR}` and is filled from the environment, so
