@@ -7,6 +7,32 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.17.3] - 2026-12-19
+
+### Security
+
+- **Next.js 16.4.6**, from 16.2.12, past six advisories of remote code
+  execution. One could plausibly be reached here: the image optimizer
+  answers on the live site, though it only serves the site's own images,
+  which leaves an attacker little to feed it. The others need features this
+  app does not use (`use cache`, `next/og`) or a Windows host.
+- **Pillow 13, certifi, PyJWT and cross-spawn** past their critical
+  advisories too, none of them reachable as this app uses them. Pillow only
+  writes the admin QR code and never decodes an image from outside; PyJWT
+  only checks HS256 against a shared secret, which leaves the key confusion
+  nothing to confuse; certifi's fix drops distrusted root certificates from
+  the list the backend trusts for OpenAI and GitHub; cross-spawn is a
+  build tool. Bumped all the same, since a fix is cheaper than keeping that
+  reasoning true.
+
+### Changed
+
+- **Dependabot's version updates go to `development`.** Without a
+  configuration they went to `main`, which takes pull requests from
+  `development` only, so CI failed them and they sat open while the alerts
+  piled up. Security updates still go to `main`, which GitHub does not let a
+  repository change, and are redone on a branch from `development`.
+
 ## [0.17.2] - 2026-12-19
 
 ### Changed
