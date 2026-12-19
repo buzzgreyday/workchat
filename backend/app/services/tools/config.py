@@ -50,8 +50,10 @@ _ENV_REFERENCE = re.compile(r"\$\{([A-Z0-9_]+)\}")
 _SERVER_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _SECTIONS = {"remote", "in_process", "budget"}
 _BUDGET_KEYS = {"tool_results_chars", "trim_to_fraction"}
-_SERVER_KEYS = {"transport", "url", "headers", "progress_code", "instructions", "policy", "connection"}
-_IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options", "policy", "connection"}
+_SERVER_KEYS = {
+    "transport", "url", "headers", "progress_code", "instructions", "policy", "connection", "result_notes",
+}
+_IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options", "policy", "connection", "result_notes"}
 _CONNECTION_KEYS = {"connect_timeout_seconds", "call_timeout_seconds", "retry_seconds", "retry_max_seconds"}
 _POLICY_KEYS = {
     "allowed_tools",
@@ -87,6 +89,7 @@ class RemoteServerConfig:
     progress_code: str = DEFAULT_PROGRESS_CODE
     instructions: str = ""
     connection: ConnectionSettings = field(default_factory=ConnectionSettings)
+    result_notes: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +102,7 @@ class InProcessServerConfig:
     progress_code: str = DEFAULT_PROGRESS_CODE
     instructions: str = ""
     connection: ConnectionSettings = field(default_factory=ConnectionSettings)
+    result_notes: Mapping[str, str] = field(default_factory=dict)
 
 
 DEFAULT_TRIM_TO_FRACTION = 0.5
@@ -296,6 +300,7 @@ def _build_server(name: str, entry: Any) -> RemoteServerConfig:
         progress_code=_progress_code(entry, where),
         instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
         connection=_parse_connection(entry.get("connection", {}), where),
+        result_notes=_parse_result_notes(entry.get("result_notes", {}), where),
     )
 
 
@@ -324,7 +329,14 @@ def _build_in_process_server(name: str, entry: Any) -> InProcessServerConfig:
         progress_code=_progress_code(entry, where),
         instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
         connection=_parse_connection(entry.get("connection", {}), where),
+        result_notes=_parse_result_notes(entry.get("result_notes", {}), where),
     )
+
+
+def _parse_result_notes(raw: Any, where: str) -> Mapping[str, str]:
+    """A tool's name, as the server names it, and the note its successful results carry."""
+    notes = _require_mapping(raw, f"{where} result_notes")
+    return {tool: _require_str(note, f"{where} result_notes.{tool}") for tool, note in notes.items()}
 
 
 def _parse_connection(raw: Any, where: str) -> ConnectionSettings:

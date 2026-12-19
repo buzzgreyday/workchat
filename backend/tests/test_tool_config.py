@@ -376,3 +376,21 @@ async def test_retry_max_below_retry_stops_startup(tmp_path):
     entry = {**GITHUB, "connection": {"retry_seconds": 60, "retry_max_seconds": 30}}
     with pytest.raises(ToolServerConfigError, match="retry_max_seconds"):
         await load(tmp_path, remote(entry), {"GITHUB_MCP_TOKEN": "t"})
+
+
+async def test_result_notes_are_configured_per_tool(tmp_path):
+    entry = {**GITHUB, "result_notes": {"get_file_contents": "Quote ${GITHUB_OWNER}'s code."}}
+    loaded = await load(tmp_path, remote(entry), {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"})
+    assert loaded.remote[0].result_notes == {"get_file_contents": "Quote octo-owner's code."}
+
+
+async def test_a_result_note_that_is_not_text_stops_startup(tmp_path):
+    entry = {**GITHUB, "result_notes": {"get_file_contents": ["quote"]}}
+    with pytest.raises(ToolServerConfigError, match="result_notes"):
+        await load(tmp_path, remote(entry), {"GITHUB_MCP_TOKEN": "t"})
+
+
+async def test_the_committed_file_asks_for_code_to_be_quoted():
+    loaded = await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"})
+    (github,) = loaded.remote
+    assert "fenced code block" in github.result_notes["get_file_contents"]

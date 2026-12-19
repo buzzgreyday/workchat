@@ -42,6 +42,7 @@ def in_process_tool_server(config: InProcessServerConfig) -> ToolServer:
         progress_code=config.progress_code,
         instructions=config.instructions,
         prefix=f"{config.name}_",
+        result_notes=config.result_notes,
     )
 
 
@@ -53,6 +54,7 @@ def remote_tool_server(config: RemoteServerConfig) -> ToolServer:
         progress_code=config.progress_code,
         instructions=config.instructions,
         prefix=f"{config.name}_",
+        result_notes=config.result_notes,
     )
 
 

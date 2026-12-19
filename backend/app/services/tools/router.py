@@ -12,8 +12,8 @@ import asyncio
 import json
 import re
 import time
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 import mcp_types
@@ -49,6 +49,10 @@ class ToolServer:
     instructions: str = ""
     prefix: str = ""
     required: bool = False
+    # A note appended to a tool's successful results, by the tool's own name.
+    # Read right after the result, where a model weighs it most — the CV
+    # search's `note` is the same idea, and the reason it works.
+    result_notes: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +60,7 @@ class _Route:
     server: ToolServer
     remote_name: str
     description: ToolDescription
+    result_note: str | None
     # The argument names the tool's schema declares, which the policy needs to
     # tell an omitted argument from one the tool does not take.
     accepted: frozenset[str]
@@ -154,7 +159,11 @@ class ToolRouter:
         try:
             checked = policy.check(arguments, route.accepted)
             result = await route.server.connection.call(route.remote_name, checked)
-            return ToolOutcome(policy.trim(_flatten(result)), is_error=bool(result.is_error))
+            text = policy.trim(_flatten(result))
+            if route.result_note and not result.is_error:
+                # After trimming, so a long result cannot cut the note off.
+                text = f"{text}\n\n{route.result_note}"
+            return ToolOutcome(text, is_error=bool(result.is_error))
         except PolicyViolation as refusal:
             logger.info("Tool call refused by policy", extra={"tool": name})
             return ToolOutcome(f"Error: {refusal}", is_error=True)
@@ -259,6 +268,12 @@ def _routes_for(server: ToolServer, tools: list[mcp_types.Tool]) -> list[_Route]
             offered.append(tool)
 
     public_names = [f"{server.prefix}{tool.name}" for tool in offered]
+    unmatched = set(server.result_notes) - {tool.name for tool in offered}
+    if unmatched:
+        logger.warning(
+            "Result notes for tools this server does not offer",
+            extra={"server": name, "tools": sorted(unmatched)},
+        )
     routes: list[_Route] = []
     for index, tool in enumerate(offered):
         description = tool.description or ""
@@ -271,6 +286,7 @@ def _routes_for(server: ToolServer, tools: list[mcp_types.Tool]) -> list[_Route]
             _Route(
                 server=server,
                 remote_name=tool.name,
+                result_note=server.result_notes.get(tool.name),
                 accepted=accepted_arguments(tool.input_schema),
                 description=ToolDescription(
                     name=public_names[index],

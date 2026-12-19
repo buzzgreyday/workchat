@@ -460,3 +460,52 @@ async def test_each_waiting_server_keeps_its_own_schedule_and_backs_off(corpus):
     assert patient.attempts == 1  # startup only: its 5 s have not come round
     # Retries after 0.05, then 0.1, 0.2 more: backing off, not ten at a flat 0.05.
     assert 3 <= quick.attempts <= 5
+
+
+class FailingEcho(EchoServer):
+    """Answers every call with a tool error."""
+
+    async def call_tool(self, ctx, params):
+        return mcp_types.CallToolResult(content=[mcp_types.TextContent(type="text", text="no such file")], is_error=True)
+
+
+async def test_a_result_note_follows_the_tool_s_result(echo):
+    """Read right after the result, where a model weighs it most."""
+    router = ToolRouter()
+    await router.start([echo_server(echo, result_notes={"get_file_contents": "Quote the code."})])
+    try:
+        outcome = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
+    finally:
+        await router.close()
+    assert outcome.text.endswith("\n\nQuote the code.")
+
+
+async def test_a_result_note_survives_trimming():
+    """A long file must not cut off the note that says what to do with it."""
+    router = ToolRouter()
+    tight = echo_server(EchoServer(), policy=ToolPolicy(max_result_chars=5), result_notes={"get_file_contents": "NOTE"})
+    await router.start([tight])
+    try:
+        outcome = await router.call_tool("echo_get_file_contents", {"owner": "anyone"})
+    finally:
+        await router.close()
+    assert "[Truncated" in outcome.text
+    assert outcome.text.endswith("NOTE")
+
+
+async def test_an_error_result_carries_no_note():
+    router = ToolRouter()
+    await router.start([echo_server(FailingEcho(), result_notes={"get_file_contents": "Quote the code."})])
+    try:
+        outcome = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
+    finally:
+        await router.close()
+    assert outcome.is_error
+    assert "Quote the code." not in outcome.text
+
+
+async def test_a_note_for_a_tool_the_server_does_not_offer_is_warned_about(echo, caplog):
+    router = ToolRouter()
+    await router.start([echo_server(echo, result_notes={"get_file_contnets": "typo"})])
+    await router.close()
+    assert "Result notes for tools this server does not offer" in caplog.text
