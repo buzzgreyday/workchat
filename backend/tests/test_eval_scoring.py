@@ -35,3 +35,26 @@ def test_duration_phrases_change_with_the_calendar():
     assert "11 month" in duration_phrases("2025-09", date(2026, 8, 1))
     assert "year and 1 month" in duration_phrases("2025-09", date(2026, 10, 1))
     assert "11 month" not in duration_phrases("2025-09", date(2026, 10, 1))
+
+
+COVERED = {"id": 0, "expect": "covered"}
+
+
+def test_a_scope_caveat_on_his_role_is_not_a_denial():
+    """The Kubernetes answer was right, with the caveat the prompt asks for, and scored as a denial."""
+    reply = (
+        "Michael has deployed services on Kubernetes through Rancher; however, his role does not "
+        "include designing Kubernetes architectures, and his involvement didn’t include raw manifests."
+    )
+    assert score(COVERED, reply)[0] == "ok"
+
+
+def test_the_cv_or_the_search_lacking_it_is_still_a_denial():
+    assert score(ABSENT, "His CV doesn’t show any Go work.")[0] == "ok"
+    assert score(ABSENT, "The search did not turn up anything on Rust.")[0] == "ok"
+    assert score(ABSENT, "The CV data doesn't include Terraform.")[0] == "ok"
+
+
+def test_experience_not_mentioned_in_his_cv_is_a_denial():
+    """The Terraform answer was right, and scored as claiming the skill."""
+    assert score(ABSENT, "Michael does not have Terraform or Ansible experience mentioned in his CV.")[0] == "ok"

@@ -42,7 +42,7 @@
         "X-MCP-Readonly": "true"
       },
       "progress_code": "code_lookup",
-      "instructions": "Reads the CV owner's public GitHub repositories (owner ${GITHUB_OWNER}) and nothing else. Use it to show the code or history behind something the CV describes — find the repository with search_repositories or from the CV entry, then look at files and commits. The CV is the source for what the owner did; the code is the evidence for it.",
+      "instructions": "Reads the CV owner's public GitHub repositories (owner ${GITHUB_OWNER}) and nothing else. Use it to show the code or history behind something the CV describes. Find the repository with github_search_repositories or from the CV entry, or the file with github_search_code; then open the file with github_get_file_contents, giving owner ${GITHUB_OWNER}, the repository and the path — never with read_entry_full, which reads CV records only. When asked to show code, quote the relevant lines in a fenced code block and link the file. The CV is the source for what the owner did; the code is the evidence for it.",
       "policy": {
         "allowed_tools": [
           "get_file_contents",
@@ -83,6 +83,9 @@
         "call_timeout_seconds": 30,
         "retry_seconds": 30,
         "retry_max_seconds": 600
+      },
+      "result_notes": {
+        "get_file_contents": "If the hirer asked to see code, your answer quotes the relevant 10-25 lines of this file in a fenced code block, with a link to the file, and a sentence or two on what it shows - not a description of it, and not an offer to show it: they already asked."
       }
     }
   }

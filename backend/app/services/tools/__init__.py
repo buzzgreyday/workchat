@@ -48,6 +48,7 @@ from app.services.tools.config import (
     ToolServersConfig,
     load_tool_servers,
 )
+from app.services.tools.mentions import unknown_tool_mentions
 from app.services.tools.provider import (
     DEFAULT_PROGRESS_CODE,
     PROGRESS_CODES,
@@ -71,4 +72,5 @@ __all__ = [
     "ToolServersConfig",
     "load_tool_servers",
     "open_tool_router",
+    "unknown_tool_mentions",
 ]

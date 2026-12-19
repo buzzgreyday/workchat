@@ -25,6 +25,24 @@ SERVER_NAME = "cv_entries"
 PROGRESS_CODE = KNOWLEDGE_LOOKUP
 SEARCH_TOOL = "search_entry_index"
 READ_TOOL = "read_entry_full"
+CONTACT_TAG = "contact"
+
+INSTRUCTIONS = (
+    "Search the CV before answering any question about the person it belongs to, even "
+    "one that looks general. Open a record in full only when its summary looks relevant "
+    "to the question. If a search comes back thin, search again with broader or different "
+    "words - 'backend' as well as 'server-side', or a specific technology's name - before "
+    "saying the CV does not cover it. For contact details, search with the tag "
+    f"'{CONTACT_TAG}' and give exactly what the record says; never invent any."
+)
+"""
+How to use the CV's tools, sent with them — the steering that depends on the
+tools rather than on the chat's voice. It lived in the system prompt, which is
+not in the repository: a rename meant editing a file on the server by hand,
+and nothing noticed when the two disagreed. Here it is reviewed, tested and
+deployed with the tools it describes. The prompt keeps saying what the chat is
+for; this says how its tools get there.
+"""
 
 _SEARCH_DESCRIPTION = (
     "Search CV records by free-text query and/or tag. Searches full entry content, "
@@ -37,8 +55,10 @@ _SEARCH_DESCRIPTION = (
     "A count of 0 means nothing in the CV mentions it: say so rather than inferring."
 )
 _READ_DESCRIPTION = (
-    "Fetch the full markdown content for one CV record given its file path from "
-    f"{SEARCH_TOOL} results. Call it whenever a record matched every word of the query, "
+    "Fetch the full markdown content for one CV record, given the record's file name exactly "
+    f"as a {SEARCH_TOOL} result lists it (for example iedi.md). It reads CV records only — "
+    "never a file in a code repository, whatever its path; a repository's files are read "
+    "with that repository's own tool. Call it whenever a record matched every word of the query, "
     "and whenever the question asks for depth rather than existence — 'tell me more', "
     "'go into detail', 'why', 'elaborate', or any specific fact about a record. "
     "Search results carry a summary of what each record is about, which is not the "
@@ -103,7 +123,7 @@ class CVEntriesServer:
             file = str(arguments.get("file", ""))
             entry = await self._search.entry(file)
             if entry is None:
-                return _text(f"Error: no such file '{file}'", is_error=True)
+                return _text(_no_such_record(file), is_error=True)
             return _text(entry)
         return _text(f"Unknown tool: {params.name}", is_error=True)
 
@@ -169,6 +189,24 @@ def render_search_results(hits: list[SearchHit]) -> str:
     )
 
     return json.dumps({"count": len(matches), "matches": matches, "note": note}, indent=2)
+
+
+def _no_such_record(file: str) -> str:
+    """
+    What the model is told when `file` is not a CV record — in words it can act on.
+
+    A path with a directory in it is not a mistyped record but a file from a code
+    repository, which the model reached for with the wrong tool: production's
+    model did, four times in one turn, and answered without the code. The CV
+    server names no other server's tools, so it says what to use, not its name.
+    """
+    if "/" in file:
+        return (
+            f"Error: '{file}' is not a CV record — it is a path in a code repository, which this "
+            "tool cannot read. Read it with the repository file tool instead, giving the owner, "
+            f"repository and path. CV records are the file names {SEARCH_TOOL} lists, such as iedi.md."
+        )
+    return f"Error: no such file '{file}'. CV records are the file names {SEARCH_TOOL} lists."
 
 
 def _text(text: str, *, is_error: bool = False) -> mcp_types.CallToolResult:

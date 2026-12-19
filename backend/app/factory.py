@@ -25,7 +25,7 @@ from app.routes.health import router as health_router
 from app.routes.session import router as session_router
 from app.services.chat import ModelTools
 from app.services.search import get_search
-from app.services.tools import load_tool_servers, open_tool_router
+from app.services.tools import ToolRouter, load_tool_servers, open_tool_router, unknown_tool_mentions
 
 
 @asynccontextmanager
@@ -46,6 +46,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     tool_router = await open_tool_router(get_search(), optional)
     app.state.model_tools = ModelTools(tool_router)
     app.state.tool_results_budget = optional.budget
+    warn_on_unknown_tools(settings.system_prompt, tool_router)
     try:
         yield
     finally:
@@ -53,6 +54,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await tool_router.close()
     logger.debug("Closing chat client.", extra={"client": get_openai_client()})
     await get_openai_client().close()
+
+
+def warn_on_unknown_tools(system_prompt: str, tools: ToolRouter) -> None:
+    """
+    Log tool-like names in the system prompt that no server offers.
+
+    The prompt is not in the repository, so a renamed tool goes on being named
+    there until someone notices; this is the noticing. See `tools/mentions.py`.
+    """
+    offered = [tool.name for tool in tools.list_tools()]
+    unknown = unknown_tool_mentions(system_prompt, offered, tools.pending_prefixes())
+    if unknown:
+        logger.warning(
+            "The system prompt names tools no server offers",
+            extra={"names": unknown, "offered": offered},
+        )
 
 
 async def app_error_handler(request: Request, exc: Exception) -> JSONResponse:

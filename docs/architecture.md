@@ -143,7 +143,7 @@ Nothing in `app/services/chat/` imports `mcp`, and nothing in
 optional servers in two sections. A `remote` server is configuration, not code:
 its URL, its headers, which of its tools to offer, which values arguments may
 take, what each argument may look like, which search syntax to refuse, a cap on
-result size and the progress code to show — one the frontend has words for, or startup refuses it. Searches are
+result size, notes appended to a tool's results, and the progress code to show — one the frontend has words for, or startup refuses it. Searches are
 kept to the owner by refusing syntax rather than reading it: parsing a query to
 decide whether it stayed in bounds lost to `-user:owner`, then to
 `NOT (user:owner)`, then to `user:owner OR anything`, so the operators that can
@@ -181,6 +181,27 @@ in the file, with the defaults written out. Changing the REST address without
 the GraphQL one is refused: the default GraphQL address is github.com's, and an
 Enterprise token would be sent there. It asks for a *repository owner*, not a
 user, so an organisation's repositories count as a person's do.
+
+A `result_notes` entry appends a sentence to a tool's successful results —
+after trimming, so a long result cannot cut it off. It exists because the place
+a model weighs most is the result it just read. Asked to "show the code",
+`gpt-4.1-mini` opened the right file and then described it, ending "let me know
+if you want me to share the exact code": a rule in the system prompt took that
+from 0 of 5 replies quoting code to 2, and firmer wording to no more; the same
+rule as a note on `get_file_contents` took it to 5 of 5. The CV search's own
+`note` is the same idea, and why it works.
+
+How to use the CV's tools — search before answering, open a record only when
+its summary looks relevant, search again more broadly before saying the CV is
+silent, the `contact` tag for contact details — is that server's
+instructions, in `cv_entries.py`. It was in the system prompt, by tool name;
+the prompt is not in the repository, so renaming the tools meant editing the
+server's copy by hand, and nothing noticed if that was missed. The prompt now
+says what the chat is for and names no tools. At startup, any snake_case word
+in it that no server offers is logged as a warning (`tools/mentions.py`) —
+a warning rather than a failed start, since the prompt is prose and a word
+that only looks like a tool name must not take the chat down. A server still
+being retried has its prefix let through: its tools are unknown, not absent.
 
 The CV server runs in-process over the SDK's in-memory transport. The index is
 built at startup and lives here; a separate container would add a network hop
