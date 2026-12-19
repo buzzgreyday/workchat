@@ -38,10 +38,18 @@ allowlist are what limit what such text could talk the model into.
 
 from app.services.tools.assembly import open_tool_router
 from app.services.tools.config import ToolServerConfig, ToolServerConfigError, load_tool_servers
-from app.services.tools.provider import ToolDescription, ToolOutcome, ToolProvider
+from app.services.tools.provider import (
+    DEFAULT_PROGRESS_CODE,
+    PROGRESS_CODES,
+    ToolDescription,
+    ToolOutcome,
+    ToolProvider,
+)
 from app.services.tools.router import ToolRouter
 
 __all__ = [
+    "DEFAULT_PROGRESS_CODE",
+    "PROGRESS_CODES",
     "ToolDescription",
     "ToolOutcome",
     "ToolProvider",

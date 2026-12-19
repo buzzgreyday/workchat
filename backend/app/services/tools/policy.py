@@ -16,8 +16,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # Search qualifiers that name whose repositories a query covers. `repo:` names
-# an owner too, as the part before the slash.
-_SCOPE_QUALIFIER = re.compile(r"(?i)\b(user|org|repo):(\S+)")
+# an owner too, as the part before the slash. The negation in front, `-` or
+# `NOT`, is captured: `-user:owner` names the owner in order to search
+# everyone else.
+_SCOPE_QUALIFIER = re.compile(r"(?i)(?:^|(?<=[\s(]))(-|NOT\s+)?(user|org|repo):([^\s)]+)")
 
 
 class PolicyViolation(Exception):
@@ -47,6 +49,29 @@ class ToolPolicy:
     def permits_tool(self, name: str) -> bool:
         return self.allowed_tools is None or name in self.allowed_tools
 
+    @property
+    def guarded_arguments(self) -> frozenset[str]:
+        """The argument names this policy reads. None, for a policy without limits."""
+        guarded = set(self.allowed_arguments)
+        if self.search_owners:
+            guarded.add("query")
+        return frozenset(guarded)
+
+    def can_hold(self, input_schema: Mapping[str, Any]) -> bool:
+        """
+        Whether this policy has anything to check on a tool with this schema.
+
+        The limits key on argument names. A tool that takes none of them — a
+        search whose query is called `q`, say — would pass through unchecked,
+        so a policy with limits does not offer it at all. Checked when a server
+        is connected, so a server renaming an argument loses the tool rather
+        than its limit.
+        """
+        if not self.guarded_arguments:
+            return True
+        properties = input_schema.get("properties")
+        return isinstance(properties, Mapping) and bool(self.guarded_arguments & set(properties))
+
     def check(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """The arguments to send, or a PolicyViolation saying why not."""
         for name, allowed in self.allowed_arguments.items():
@@ -71,7 +96,13 @@ class ToolPolicy:
 
     def _scope_query(self, query: str) -> str:
         allowed = {owner.lower() for owner in self.search_owners}
-        named = [_owner_of(kind, value) for kind, value in _SCOPE_QUALIFIER.findall(query)]
+        qualifiers = _SCOPE_QUALIFIER.findall(query)
+        if any(negation for negation, _, _ in qualifiers):
+            raise PolicyViolation(
+                "Excluding an owner from a search is not available, because it searches "
+                f"everyone else. Only these owners can be searched: {', '.join(self.search_owners)}."
+            )
+        named = [_owner_of(kind, value) for _, kind, value in qualifiers]
         outside = [owner for owner in named if owner.lower() not in allowed]
         if outside:
             raise PolicyViolation(

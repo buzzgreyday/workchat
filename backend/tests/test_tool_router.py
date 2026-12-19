@@ -5,6 +5,7 @@ when a server is not there.
 The second server is a real MCP server in this process, so every call crosses
 the same client and session a remote one would.
 """
+import asyncio
 from contextlib import AsyncExitStack
 from typing import Any
 
@@ -12,7 +13,9 @@ import mcp_types
 import pytest
 from mcp import Client
 from mcp.server import Server, ServerRequestContext
+from mcp.shared.exceptions import MCPError
 
+from app.services.tools import connection as connection_module
 from app.services.tools.assembly import cv_tool_server
 from app.services.tools.connection import (
     InProcessConnection,
@@ -35,11 +38,15 @@ class EchoServer:
     async def list_tools(
         self, ctx: ServerRequestContext[Any, Any], params: mcp_types.PaginatedRequestParams | None
     ) -> mcp_types.ListToolsResult:
-        schema = {"type": "object", "properties": {"owner": {"type": "string"}}}
+        by_owner = {"type": "object", "properties": {"owner": {"type": "string"}}}
+        by_query = {"type": "object", "properties": {"query": {"type": "string"}}}
+        unguarded = {"type": "object", "properties": {"q": {"type": "string"}}}
         return mcp_types.ListToolsResult(
             tools=[
-                mcp_types.Tool(name="get_file_contents", description="Read a file.", input_schema=schema),
-                mcp_types.Tool(name="delete_repository", description="Gone.", input_schema=schema),
+                mcp_types.Tool(name="get_file_contents", description="Read a file.", input_schema=by_owner),
+                mcp_types.Tool(name="search_code", description="Search code.", input_schema=by_query),
+                mcp_types.Tool(name="search_everything", description="Search all.", input_schema=unguarded),
+                mcp_types.Tool(name="delete_repository", description="Gone.", input_schema=by_owner),
             ]
         )
 
@@ -59,6 +66,39 @@ class UnreachableConnection(ToolServerConnection):
         raise ConnectionRefusedError("nobody home")
 
 
+class HangingConnection(ToolServerConnection):
+    """A server that takes the connection and never answers the handshake."""
+
+    async def _connect(self, stack: AsyncExitStack) -> Client:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+
+class RefusesToListConnection(InProcessConnection):
+    """Connects, then answers tools/list with a JSON-RPC error."""
+
+    closed = False
+
+    async def list_tools(self) -> list[mcp_types.Tool]:
+        raise MCPError(code=-32000, message="rate limited")
+
+    async def close(self, grace_seconds: float = 5.0) -> None:
+        self.closed = True
+        await super().close(grace_seconds)
+
+
+class DiesAfterFirstConnection(InProcessConnection):
+    """Connects once; every reconnect after that is refused."""
+
+    attempts = 0
+
+    async def _connect(self, stack: AsyncExitStack) -> Client:
+        self.attempts += 1
+        if self.attempts > 1:
+            raise ConnectionRefusedError("down")
+        return await super()._connect(stack)
+
+
 @pytest.fixture
 def corpus(tmp_path):
     (tmp_path / "iedi.md").write_text(
@@ -76,8 +116,9 @@ def echo_server(echo: EchoServer, **overrides: Any) -> ToolServer:
     options: dict[str, Any] = {
         "connection": InProcessConnection(echo.server),
         "policy": ToolPolicy(
-            allowed_tools=frozenset({"get_file_contents"}),
+            allowed_tools=frozenset({"get_file_contents", "search_code", "search_everything"}),
             allowed_arguments={"owner": frozenset({"octo-owner"})},
+            search_owners=("octo-owner",),
             max_result_chars=200,
         ),
         "progress_code": "code_lookup",
@@ -100,7 +141,7 @@ async def router(corpus, echo):
 
 async def test_a_remote_tool_is_prefixed_and_the_cv_s_are_not(router):
     names = [tool.name for tool in router.list_tools()]
-    assert names == ["search_entry_index", "read_entry_full", "echo_get_file_contents"]
+    assert names == ["search_entry_index", "read_entry_full", "echo_get_file_contents", "echo_search_code"]
 
 
 async def test_a_tool_the_policy_does_not_list_is_never_offered(router, echo):
@@ -110,11 +151,20 @@ async def test_a_tool_the_policy_does_not_list_is_never_offered(router, echo):
     assert echo.calls == []
 
 
-async def test_a_server_s_instructions_ride_on_its_tools(router):
-    description = router.describe("echo_get_file_contents")
-    assert description is not None
-    assert description.description.endswith("Only The owner's repositories.")
-    assert description.progress_code == "code_lookup"
+async def test_a_server_s_instructions_are_sent_once_not_per_tool(router):
+    """Every description goes with every model call; seven copies cost seven times."""
+    first = router.describe("echo_get_file_contents")
+    second = router.describe("echo_search_code")
+    assert first is not None and second is not None
+    assert "Only The owner's repositories." in first.description
+    assert "echo_search_code" in first.description
+    assert "Only The owner's repositories." not in second.description
+    assert second.progress_code == "code_lookup"
+
+
+async def test_a_tool_the_policy_could_not_check_is_not_offered(router):
+    """Its query is called `q`, so the owner limit would never see it."""
+    assert router.describe("echo_search_everything") is None
 
 
 async def test_a_call_reaches_its_server_under_the_server_s_own_name(router, echo):
@@ -162,11 +212,58 @@ async def test_a_required_server_that_will_not_connect_stops_startup(echo):
     assert router.list_tools() == []
 
 
-async def test_two_servers_may_not_offer_one_name(corpus, echo):
+async def test_a_server_whose_names_are_taken_is_left_out(echo):
+    router = ToolRouter()
+    await router.start([echo_server(echo), echo_server(EchoServer())])
+    try:
+        assert len(router.list_tools()) == 2
+    finally:
+        await router.close()
+
+
+async def test_a_required_server_whose_names_are_taken_stops_startup(echo):
     router = ToolRouter()
     with pytest.raises(ToolNameConflict):
-        await router.start([echo_server(echo), echo_server(EchoServer())])
-    await router.close()
+        await router.start([echo_server(echo), echo_server(EchoServer(), required=True)])
+    assert router.list_tools() == []
+
+
+async def test_a_remote_whose_tool_list_fails_is_left_out_and_closed(corpus):
+    """It connected, then answered tools/list with an error — a rate limit, say."""
+    refusing = RefusesToListConnection(EchoServer().server)
+    router = ToolRouter()
+    await router.start([cv_tool_server(corpus), echo_server(EchoServer(), connection=refusing)])
+    try:
+        assert [tool.name for tool in router.list_tools()] == ["search_entry_index", "read_entry_full"]
+        assert refusing.closed
+    finally:
+        await router.close()
+
+
+async def test_a_handshake_that_hangs_gives_up_on_time(monkeypatch, corpus):
+    """Closing must cancel a session still inside its handshake, not wait on it."""
+    monkeypatch.setattr(connection_module, "CONNECT_TIMEOUT_SECONDS", 0.2)
+    router = ToolRouter()
+    async with asyncio.timeout(2):
+        await router.start([cv_tool_server(corpus), echo_server(EchoServer(), connection=HangingConnection("slow"))])
+    try:
+        assert router.describe("echo_get_file_contents") is None
+    finally:
+        await router.close()
+
+
+async def test_a_server_that_stays_down_is_not_retried_by_every_call(echo):
+    connection = DiesAfterFirstConnection(echo.server)
+    router = ToolRouter()
+    await router.start([echo_server(echo, connection=connection)])
+    try:
+        await connection.close()  # as if the remote dropped
+        first = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
+        second = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
+        assert "unavailable" in first.text and "unavailable" in second.text
+        assert connection.attempts == 2  # the start, and one reconnect: the second call never tried
+    finally:
+        await router.close()
 
 
 async def test_a_long_result_is_trimmed_by_the_server_s_policy(corpus, echo):
@@ -191,3 +288,15 @@ async def test_a_broken_session_is_reopened_for_the_next_call(echo):
         assert not outcome.is_error
     finally:
         await router.close()
+
+
+def test_only_a_broken_connection_counts_as_one():
+    """A reply that failed validation is the server up, not the session down."""
+    from mcp import ConnectionClosedError
+
+    from app.services.tools.connection import is_broken_connection
+
+    assert is_broken_connection(ConnectionClosedError(code=-1, message="closed"))
+    assert is_broken_connection(ExceptionGroup("wrapped", [ConnectionRefusedError()]))
+    assert not is_broken_connection(ValueError("bad reply"))
+    assert not is_broken_connection(MCPError(code=-32000, message="rate limited"))

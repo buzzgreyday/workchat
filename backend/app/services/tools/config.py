@@ -34,10 +34,10 @@ import aiofiles
 
 from app.common.logging.logging import logger
 from app.services.tools.policy import ToolPolicy
+from app.services.tools.provider import DEFAULT_PROGRESS_CODE, PROGRESS_CODES
 
 _ENV_REFERENCE = re.compile(r"\$\{([A-Z0-9_]+)\}")
 _SERVER_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
-_PROGRESS_CODE = re.compile(r"^[a-z][a-z_]*$")
 _SERVER_KEYS = {"transport", "url", "headers", "progress_code", "instructions", "policy"}
 _POLICY_KEYS = {"allowed_tools", "allowed_arguments", "search_owners", "max_result_chars"}
 _TRANSPORTS = {"streamable-http"}
@@ -63,7 +63,7 @@ class ToolServerConfig:
     url: str
     headers: Mapping[str, str] = field(default_factory=dict)
     policy: ToolPolicy = field(default_factory=ToolPolicy)
-    progress_code: str = "knowledge_lookup"
+    progress_code: str = DEFAULT_PROGRESS_CODE
     instructions: str = ""
 
 
@@ -93,11 +93,27 @@ async def load_tool_servers(path: Path, environ: Mapping[str, str]) -> tuple[Too
 
 
 def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> ToolServerConfig:
-    """One server's entry, validated, with `${VAR}` filled from `environ`."""
+    """
+    One server's entry, validated, with `${VAR}` filled from `environ`.
+
+    Validated before it is filled, and whether or not its variables are set.
+    Filling first meant a server switched off for want of a token was skipped
+    before anything looked at it — so a typo in the committed file passed
+    every dev run and CI, where no token is set, and failed the first deploy
+    that had one.
+    """
+    _build_server(name, entry)
+    for variable in _ENV_REFERENCE.findall(json.dumps(entry)):
+        if not environ.get(variable):
+            raise _MissingVariable(variable)
+    return _build_server(name, _fill(entry, environ))
+
+
+def _build_server(name: str, entry: Any) -> ToolServerConfig:
     where = f"server '{name}'"
     if not _SERVER_NAME.match(name):
         raise ToolServerConfigError(f"{where}: a name is lowercase letters, digits and underscores")
-    entry = _require_mapping(_fill(entry, environ), where)
+    entry = _require_mapping(entry, where)
     _reject_unknown_keys(entry, _SERVER_KEYS, where)
 
     transport = entry.get("transport", "streamable-http")
@@ -106,9 +122,12 @@ def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> ToolServe
     if not isinstance(entry.get("url"), str):
         raise ToolServerConfigError(f"{where}: 'url' is required")
 
-    progress_code = entry.get("progress_code", "knowledge_lookup")
-    if not isinstance(progress_code, str) or not _PROGRESS_CODE.match(progress_code):
-        raise ToolServerConfigError(f"{where}: 'progress_code' is lowercase letters and underscores")
+    progress_code = entry.get("progress_code", DEFAULT_PROGRESS_CODE)
+    if progress_code not in PROGRESS_CODES:
+        raise ToolServerConfigError(
+            f"{where}: 'progress_code' must be one the frontend has words for: "
+            f"{', '.join(sorted(PROGRESS_CODES))}"
+        )
 
     headers = _require_mapping(entry.get("headers", {}), f"{where} headers")
     return ToolServerConfig(
@@ -128,7 +147,7 @@ def _parse_policy(raw: Any, where: str) -> ToolPolicy:
     tools = policy.get("allowed_tools")
     arguments = _require_mapping(policy.get("allowed_arguments", {}), f"{where} allowed_arguments")
     limit = policy.get("max_result_chars")
-    if limit is not None and (not isinstance(limit, int) or limit <= 0):
+    if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0):
         raise ToolServerConfigError(f"{where}: 'max_result_chars' is a positive whole number")
 
     return ToolPolicy(

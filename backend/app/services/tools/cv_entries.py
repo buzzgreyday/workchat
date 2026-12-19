@@ -19,9 +19,10 @@ import mcp_types
 from mcp.server import Server, ServerRequestContext
 
 from app.services.search import CVSearch, SearchHit
+from app.services.tools.provider import KNOWLEDGE_LOOKUP
 
 SERVER_NAME = "cv_entries"
-PROGRESS_CODE = "knowledge_lookup"
+PROGRESS_CODE = KNOWLEDGE_LOOKUP
 SEARCH_TOOL = "search_entry_index"
 READ_TOOL = "read_entry_full"
 

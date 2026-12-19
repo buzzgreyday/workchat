@@ -45,9 +45,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     remote = await load_tool_servers(settings.tool_servers_path, os.environ)
     tool_router = await open_tool_router(get_search(), remote)
     app.state.model_tools = ModelTools(tool_router)
-    yield
-    logger.info("Stopping chat server.", extra={"app": app})
-    await tool_router.close()
+    try:
+        yield
+    finally:
+        logger.info("Stopping chat server.", extra={"app": app})
+        await tool_router.close()
     logger.debug("Closing chat client.", extra={"client": get_openai_client()})
     await get_openai_client().close()
 

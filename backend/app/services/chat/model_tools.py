@@ -14,11 +14,7 @@ from dataclasses import dataclass
 from openai.types.chat import ChatCompletionFunctionToolParam
 
 from app.common.logging.logging import logger
-from app.services.tools import ToolDescription, ToolProvider
-
-# What the hirer is shown for a tool the provider cannot describe — one the
-# model invented. The frontend knows it, so the progress line still moves.
-FALLBACK_PROGRESS_CODE = "knowledge_lookup"
+from app.services.tools import DEFAULT_PROGRESS_CODE, ToolDescription, ToolProvider
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +52,9 @@ class ModelTools:
 
     def progress_code(self, name: str) -> str:
         tool = self._provider.describe(name)
-        return tool.progress_code if tool else FALLBACK_PROGRESS_CODE
+        # A tool the provider cannot describe is one the model invented; it
+        # still gets a code the frontend knows, so the progress line moves.
+        return tool.progress_code if tool else DEFAULT_PROGRESS_CODE
 
     async def run(self, name: str, arguments: str) -> str:
         """

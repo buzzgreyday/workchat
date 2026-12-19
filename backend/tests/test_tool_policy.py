@@ -61,3 +61,33 @@ def test_a_long_result_is_cut_and_says_so():
 
 def test_a_short_result_is_untouched():
     assert GITHUB.trim("short") == "short"
+
+
+@pytest.mark.parametrize("query", ["password -user:octo-owner", "password NOT user:octo-owner", "x -repo:octo-owner/a"])
+def test_excluding_the_owner_is_refused(query):
+    """`-user:owner` names the owner in order to search everyone else."""
+    with pytest.raises(PolicyViolation, match="Excluding"):
+        GITHUB.check({"query": query})
+
+
+def test_a_qualifier_in_brackets_still_counts():
+    with pytest.raises(PolicyViolation):
+        GITHUB.check({"query": "(user:someone-else) x"})
+
+
+def test_a_quoted_qualifier_is_a_phrase_and_the_query_is_still_scoped():
+    assert GITHUB.check({"query": '"user:octo-owner" x'})["query"].endswith(" user:octo-owner")
+
+
+def test_a_tool_taking_a_guarded_argument_can_be_held():
+    assert GITHUB.can_hold({"properties": {"owner": {}, "repo": {}}})
+    assert GITHUB.can_hold({"properties": {"query": {}}})
+
+
+def test_a_tool_taking_none_of_them_cannot():
+    assert not GITHUB.can_hold({"properties": {"q": {}}})
+    assert not GITHUB.can_hold({})
+
+
+def test_a_policy_without_limits_holds_anything():
+    assert ToolPolicy().can_hold({})

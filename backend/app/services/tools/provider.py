@@ -10,6 +10,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+# The progress codes a tool may announce — the ones the frontend has words for,
+# in frontend/src/types/sse.ts and lib/copy.ts. The frontend drops a code it
+# does not know, so a server configured with one would leave the hirer's
+# progress line standing still; the config refuses it instead, and a test keeps
+# this list and the frontend's in step. A new code goes in both, words first.
+KNOWLEDGE_LOOKUP = "knowledge_lookup"
+CODE_LOOKUP = "code_lookup"
+PROGRESS_CODES = frozenset({KNOWLEDGE_LOOKUP, CODE_LOOKUP})
+# What a tool announces when nothing says otherwise.
+DEFAULT_PROGRESS_CODE = KNOWLEDGE_LOOKUP
+
 
 @dataclass(frozen=True, slots=True)
 class ToolDescription:

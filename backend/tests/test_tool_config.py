@@ -56,12 +56,26 @@ async def test_a_misspelt_key_stops_startup(tmp_path):
         await load(tmp_path, {"servers": {"github": entry}}, {"GITHUB_MCP_TOKEN": "t"})
 
 
+async def test_a_mistake_fails_even_while_the_server_is_switched_off(tmp_path):
+    """Dev and CI run without a token; a typo must fail there, not on the first deploy that has one."""
+    entry = {**GITHUB, "polcy": GITHUB["policy"]}
+    with pytest.raises(ToolServerConfigError, match="polcy"):
+        await load(tmp_path, {"servers": {"github": entry}})
+
+
+async def test_the_committed_file_is_valid_with_nothing_set():
+    """The same check CI gets: no token, no owner, and still no mistake."""
+    assert await load_tool_servers(BACKEND_DIR / "tool-servers.json", {}) == ()
+
+
 @pytest.mark.parametrize(
     "change",
     [
         {"transport": "stdio"},
         {"url": None},
         {"progress_code": "Code Lookup"},
+        {"progress_code": "docs_lookup"},
+        {"policy": {"max_result_chars": True}},
         {"policy": {"max_result_chars": 0}},
         {"policy": {"allowed_tools": "get_file_contents"}},
     ],

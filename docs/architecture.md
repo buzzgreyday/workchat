@@ -110,11 +110,14 @@ run_turn            the loop
 Nothing in `app/services/chat/` imports `mcp`, and nothing in
 `app/services/tools/` imports `openai`. Adding a capability is a server in
 `backend/tool-servers.json`, not code: its URL, its headers, which of its tools to offer, which values arguments may take, a cap on
-result size and the progress code to show. Any string may say `${VAR}`, so
+result size and the progress code to show — one the frontend has words for, or
+startup refuses it. Any string may say `${VAR}`, so
 secrets and the owner's account come from the environment and the file names
 nobody. A server needing a variable that is unset is skipped, which is how
 GitHub is off by default; a file that cannot be read stops
-startup. The alternative — an environment variable per setting per server — was
+startup. The file is checked before its variables are, so a mistake in it fails
+in dev and CI, where no token is set, rather than on the first deploy that has
+one. The alternative — an environment variable per setting per server — was
 fine for one server and does not hold lists.
 
 The CV server runs in-process over the SDK's in-memory transport. The index is
@@ -125,9 +128,15 @@ and told about the results — the schemas, the JSON encoding, the prose steerin
 it toward reading an entry rather than answering from a summary — is the
 server's, in `app/services/tools/cv_entries.py`.
 
-A remote server that fails to connect at startup is left out and logged, and a
-call whose connection broke is retried once on a fresh session. The CV server
-failing stops startup, as an empty corpus does. Each session lives in a task of
+Servers connect at once, so startup waits for the slowest rather than the sum.
+A remote server that fails to connect or to list its tools is left out and
+logged; the CV server failing stops startup, as an empty corpus does. A call
+whose connection broke is retried once on a fresh session, and a server whose
+reconnect fails is left alone for half a minute, so a GitHub outage costs a
+hirer one failed lookup rather than a timeout per tool. A tool whose arguments
+the policy cannot see — a search whose query is not called `query` — is not
+offered at all, and a server's instructions ride on one of its tools rather
+than all of them, since every description is resent with every model call. Each session lives in a task of
 its own, because the SDK's client holds a task group that must be left from the
 task that entered it — and a reconnect starts from whichever request noticed.
 The reasoning behind each of these is in the `app/services/tools/` docstrings.
