@@ -24,10 +24,10 @@ from app.common.config import get_settings
 from app.common.db import Base, get_db, get_session_factory, transaction
 from app.factory import create_app
 from app.openai.client import get_openai_client
-from app.routes.chat import get_model_tools
+from app.routes.chat import get_model_tools, get_tool_results_budget
 from app.services.chat import ModelTools
 from app.services.search import get_search
-from app.services.tools import open_tool_router
+from app.services.tools import ToolResultsBudget, open_tool_router
 
 _TEST_RESOURCES = Path(tempfile.mkdtemp(prefix="cv-test-"))
 (_TEST_RESOURCES / "system-prompt.md").write_text("test system prompt")
@@ -207,6 +207,7 @@ async def client(app, session_maker, openai_mock, model_tools):
     app.dependency_overrides[get_session_factory] = lambda: session_maker
     app.dependency_overrides[get_openai_client] = lambda: openai_mock
     app.dependency_overrides[get_model_tools] = lambda: model_tools
+    app.dependency_overrides[get_tool_results_budget] = lambda: ToolResultsBudget()
     try:
         async with httpx.AsyncClient(
             transport=ASGITransport(app=app),

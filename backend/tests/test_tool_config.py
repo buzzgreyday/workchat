@@ -202,12 +202,14 @@ async def test_the_committed_file_loads(tmp_path):
 
 async def test_the_committed_file_names_no_owner_of_its_own():
     """Without an owner set, nothing GitHub-related starts rather than reading anyone's."""
-    assert await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t"}) == ToolServersConfig()
+    loaded = await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t"})
+    assert (loaded.remote, loaded.in_process) == ((), ())
 
 
 async def test_the_committed_file_is_valid_with_nothing_set():
     """The same check CI gets: no token, no owner, and still no mistake."""
-    assert await load_tool_servers(COMMITTED, {}) == ToolServersConfig()
+    loaded = await load_tool_servers(COMMITTED, {})
+    assert (loaded.remote, loaded.in_process) == ((), ())
 
 
 async def test_a_refused_pattern_that_is_not_a_pattern_stops_startup(tmp_path):
@@ -287,3 +289,53 @@ async def test_connection_settings_that_cannot_work_stop_startup(tmp_path, conne
     entry = {**STATS, "connection": connection}
     with pytest.raises(ToolServerConfigError, match="connection"):
         await load(tmp_path, in_process(entry), BOTH_SET)
+
+
+# --- the budget ---------------------------------------------------------------
+
+
+async def test_without_a_budget_section_a_link_gets_the_default(tmp_path):
+    budget = (await load(tmp_path, {})).budget
+    assert budget.for_grant("link") == 40_000
+    assert budget.for_grant("trial") == 40_000  # no number of its own: the link's
+
+
+async def test_each_kind_of_grant_may_have_its_own_budget(tmp_path):
+    document = {"budget": {"tool_results_chars": {"link": 30000, "trial": "5000"}}}
+    budget = (await load(tmp_path, document)).budget
+    assert budget.for_grant("link") == 30_000
+    assert budget.for_grant("trial") == 5_000
+
+
+async def test_a_budget_may_come_from_the_environment(tmp_path):
+    document = {"budget": {"tool_results_chars": {"link": "${LINK_BUDGET}"}}}
+    budget = (await load(tmp_path, document, {"LINK_BUDGET": "12000"})).budget
+    assert budget.for_grant("link") == 12_000
+
+
+async def test_a_budget_s_missing_variable_stops_startup(tmp_path):
+    """A server can be switched off for want of a variable; a budget has no 'off'."""
+    document = {"budget": {"tool_results_chars": {"link": "${LINK_BUDGET}"}}}
+    with pytest.raises(ToolServerConfigError, match="LINK_BUDGET"):
+        await load(tmp_path, document)
+
+
+@pytest.mark.parametrize(
+    "budget",
+    [
+        {"tool_results_chars": {"guest": 100}},
+        {"tool_results_chars": {"link": -1}},
+        {"tool_results_chars": {"link": "lots"}},
+        {"tool_results_chars": [40000]},
+        {"tool_result_chars": {"link": 100}},
+    ],
+)
+async def test_a_budget_that_cannot_work_stops_startup(tmp_path, budget):
+    with pytest.raises(ToolServerConfigError):
+        await load(tmp_path, {"budget": budget})
+
+
+async def test_the_committed_budget_is_tighter_for_trials():
+    """A trial is any stranger's, and a few questions long anyway."""
+    budget = (await load_tool_servers(COMMITTED, {})).budget
+    assert budget.for_grant("trial") < budget.for_grant("link")

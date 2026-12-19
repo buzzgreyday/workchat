@@ -43,6 +43,7 @@ from app.services.tools.assembly import open_tool_router
 from app.services.tools.config import (
     InProcessServerConfig,
     RemoteServerConfig,
+    ToolResultsBudget,
     ToolServerConfigError,
     ToolServersConfig,
     load_tool_servers,
@@ -65,6 +66,7 @@ __all__ = [
     "ToolRouter",
     "InProcessServerConfig",
     "RemoteServerConfig",
+    "ToolResultsBudget",
     "ToolServerConfigError",
     "ToolServersConfig",
     "load_tool_servers",

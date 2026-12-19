@@ -21,6 +21,7 @@ from app.repositories import (
 from app.repositories.base import RefreshSessionRepository, TokenRepository, TranscriptRepository
 from app.services import chat as chat_service
 from app.services.auth import Authenticator, bearer_scheme, get_authenticator
+from app.services.tools import ToolResultsBudget
 from app.services.chat import (
     ModelCalled,
     ModelTools,
@@ -33,6 +34,12 @@ from app.services.chat import (
 )
 
 router = APIRouter(tags=["Chat"])
+
+
+def get_tool_results_budget(request: Request) -> ToolResultsBudget:
+    """The budget from tool-servers.json, which the lifespan read with the servers."""
+    budget: ToolResultsBudget = request.app.state.tool_results_budget
+    return budget
 
 
 def get_model_tools(request: Request) -> ModelTools:
@@ -109,6 +116,7 @@ async def chat_stream(
     authenticator: Authenticator = Depends(get_authenticator),
     client: AsyncOpenAI = Depends(get_openai_client),
     tools: ModelTools = Depends(get_model_tools),
+    tool_results_budget: ToolResultsBudget = Depends(get_tool_results_budget),
     transcripts: TranscriptRepository = Depends(get_transcript_repository),
     settings: Settings = Depends(get_settings),
 ) -> StreamingResponse:
@@ -156,6 +164,7 @@ async def chat_stream(
         client=client,
         tools=tools,
         settings=settings,
+        tool_results_budget=tool_results_budget,
         transcripts=transcripts,
         endpoint="/chat/stream",
         question_key=question_key,

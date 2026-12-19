@@ -1,4 +1,10 @@
 {
+  "budget": {
+    "tool_results_chars": {
+      "link": 40000,
+      "trial": 15000
+    }
+  },
   "in_process": {
     "github_stats": {
       "enabled": true,

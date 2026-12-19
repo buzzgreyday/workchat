@@ -45,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     optional = await load_tool_servers(settings.tool_servers_path, os.environ)
     tool_router = await open_tool_router(get_search(), optional)
     app.state.model_tools = ModelTools(tool_router)
+    app.state.tool_results_budget = optional.budget
     try:
         yield
     finally:

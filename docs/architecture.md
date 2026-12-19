@@ -98,8 +98,11 @@ asks for in one round run at once, and their results go back in the order it
 asked for them.
 
 Tool results the model has already read go back to it within a budget
-(`TOOL_RESULTS_BUDGET`, 40 000 characters by default, `services/chat/budget.py`),
-applied by the turn loop before every model call. "Already read" covers earlier
+(`services/chat/budget.py`), applied by the turn loop before every model call.
+The number is per kind of grant, from the `budget` section of
+`backend/tool-servers.json` — 40 000 characters for a link, 15 000 for a guest
+trial, which any stranger can open and which is a few questions long anyway.
+`answer()` picks the grant's number; the turn loop only ever sees one. "Already read" covers earlier
 turns and this turn's earlier rounds alike: one question that reads three files
 a round for five rounds is the same problem as a long conversation. Over the
 budget, the oldest are replaced with a line naming the tool, while every

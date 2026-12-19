@@ -26,8 +26,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from app.common.parsing import parse_int
-
 
 def require_env(name: str) -> str:
     value = os.environ.get(name)
@@ -155,15 +153,6 @@ class Settings:
     # deployment that predates it keeps starting. Setting it separates the two,
     # and rotating it only drops the conversations in flight to a fresh start.
     history_signing_secret: str
-
-    # How many characters of tool results the model has already read go back to
-    # it on each call — earlier turns' and this turn's earlier rounds' alike
-    # (services/chat/budget.py). Over it, the oldest are replaced with a note
-    # saying which tool produced them; questions, replies and the results the
-    # model has not read yet are always kept. Every result is resent on every
-    # later call, so without a bound a code-heavy conversation, or one question
-    # that reads many files, grows until the model refuses the request.
-    tool_results_budget_chars: int
 
     # --- guest trial (services/trial) ---
     # Off unless switched on: a visitor without a link can then ask a few
@@ -315,9 +304,6 @@ class Settings:
                 os.environ.get("HISTORY_SIGNING_SECRET")
                 or _derive(require_env("JWT_SECRET"), "history")
             ),
-            tool_results_budget_chars=_non_negative_int(
-                "TOOL_RESULTS_BUDGET", default=40_000
-            ),
             trial_enabled=trial_enabled,
             trial_secret=require_env("TRIAL_SECRET") if trial_enabled else None,
             trial_max_queries=int(os.environ.get("TRIAL_MAX_QUERIES") or 3),
@@ -367,14 +353,6 @@ def _reasoning_effort(model: str, named: bool) -> str | None:
             f"or empty for none; got {raw!r}"
         )
     return effort
-
-
-def _non_negative_int(name: str, default: int) -> int:
-    """A whole number of zero or more from the environment, checked at startup."""
-    raw = os.environ.get(name)
-    if raw is None or raw.strip() == "":
-        return default
-    return parse_int(name, raw, minimum=0)
 
 
 def _derive(secret: str, label: str) -> str:

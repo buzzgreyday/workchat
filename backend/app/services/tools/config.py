@@ -39,7 +39,8 @@ from typing import Any
 import aiofiles
 
 from app.common.logging.logging import logger
-from app.common.parsing import parse_float
+from app.common.models.token import GRANT_KINDS
+from app.common.parsing import parse_float, parse_int
 from app.services.tools.connection import ConnectionSettings
 from app.services.tools.in_process import IN_PROCESS_SERVERS
 from app.services.tools.policy import ToolPolicy
@@ -47,7 +48,8 @@ from app.services.tools.provider import DEFAULT_PROGRESS_CODE, PROGRESS_CODES
 
 _ENV_REFERENCE = re.compile(r"\$\{([A-Z0-9_]+)\}")
 _SERVER_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
-_SECTIONS = {"remote", "in_process"}
+_SECTIONS = {"remote", "in_process", "budget"}
+_BUDGET_KEYS = {"tool_results_chars"}
 _SERVER_KEYS = {"transport", "url", "headers", "progress_code", "instructions", "policy", "connection"}
 _IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options", "policy", "connection"}
 _CONNECTION_KEYS = {"connect_timeout_seconds", "call_timeout_seconds", "retry_seconds"}
@@ -99,12 +101,35 @@ class InProcessServerConfig:
     connection: ConnectionSettings = field(default_factory=ConnectionSettings)
 
 
+def _default_tool_results_chars() -> Mapping[str, int]:
+    return {"link": 40_000}
+
+
+@dataclass(frozen=True, slots=True)
+class ToolResultsBudget:
+    """
+    How many characters of tool results the model has already read go back to
+    it on each call (services/chat/budget.py), by the kind of grant asking.
+
+    Per kind because the kinds cost different people: a link is issued to a
+    hirer someone chose, a trial is opened by any stranger, and a trial's
+    conversation is a few questions long anyway. `link` is the default, and a
+    kind without its own number gets it.
+    """
+
+    tool_results_chars: Mapping[str, int] = field(default_factory=_default_tool_results_chars)
+
+    def for_grant(self, kind: str) -> int:
+        return self.tool_results_chars.get(kind, self.tool_results_chars["link"])
+
+
 @dataclass(frozen=True, slots=True)
 class ToolServersConfig:
-    """The optional servers to start: those switched on whose variables are set."""
+    """The optional servers to start, those switched on whose variables are set, and the budget."""
 
     remote: tuple[RemoteServerConfig, ...] = ()
     in_process: tuple[InProcessServerConfig, ...] = ()
+    budget: ToolResultsBudget = field(default_factory=ToolResultsBudget)
 
 
 async def load_tool_servers(path: Path, environ: Mapping[str, str]) -> ToolServersConfig:
@@ -141,7 +166,41 @@ async def load_tool_servers(path: Path, environ: Mapping[str, str]) -> ToolServe
         else:
             in_process.append(server)
 
-    return ToolServersConfig(remote=tuple(remote), in_process=tuple(in_process))
+    return ToolServersConfig(
+        remote=tuple(remote),
+        in_process=tuple(in_process),
+        budget=parse_budget(document.get("budget", {}), environ),
+    )
+
+
+def parse_budget(raw: Any, environ: Mapping[str, str]) -> ToolResultsBudget:
+    """
+    The `budget` section, or the defaults where it says nothing.
+
+    Not a server, so a `${VAR}` it needs and cannot find stops startup rather
+    than switching anything off: there is no "off" for a budget.
+    """
+    section = _require_mapping(raw, "'budget'")
+    _reject_unknown_keys(section, _BUDGET_KEYS, "'budget'")
+    try:
+        section = _fill(section, environ)
+    except _MissingVariable as missing:
+        raise ToolServerConfigError(f"'budget' needs {missing.variable}, which is not set")
+
+    by_kind = dict(_default_tool_results_chars())
+    chars = _require_mapping(section.get("tool_results_chars", {}), "'budget.tool_results_chars'")
+    unknown = set(chars) - set(GRANT_KINDS)
+    if unknown:
+        raise ToolServerConfigError(
+            f"'budget.tool_results_chars': unknown kinds {', '.join(sorted(unknown))}; "
+            f"the kinds of grant are {', '.join(GRANT_KINDS)}"
+        )
+    for kind, value in chars.items():
+        try:
+            by_kind[kind] = parse_int(f"budget.tool_results_chars.{kind}", value, minimum=0)
+        except ValueError as exc:
+            raise ToolServerConfigError(str(exc))
+    return ToolResultsBudget(tool_results_chars=by_kind)
 
 
 def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> RemoteServerConfig:

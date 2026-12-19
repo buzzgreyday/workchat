@@ -236,11 +236,20 @@ log, and keeps trying every `retry_seconds` (30 by default); the log says
 ### How much tool output a conversation keeps
 
 Tool results the model has already read — files, search results, statistics,
-from earlier turns or this question's earlier rounds — go back to it within
-`TOOL_RESULTS_BUDGET` characters, 40 000 by default. Over it, the oldest are
-replaced with a short note and the model fetches again if it needs them; what it
-has not read yet always goes in whole. Lower it to cut the cost of long
-conversations; `0` keeps no result past the round that fetched it.
+from earlier turns or this question's earlier rounds — go back to it within a
+budget set per kind of grant, in the `budget` section of
+`backend/tool-servers.json`:
+
+```json
+"budget": { "tool_results_chars": { "link": 40000, "trial": 15000 } }
+```
+
+Over it, the oldest are replaced with a short note and the model fetches again
+if it needs them; what it has not read yet always goes in whole. Lower a number
+to cut the cost of long conversations; `0` keeps no result past the round that
+fetched it. `trial` falls back to `link` if left out. To change it without a
+rebuild, write `"link": "${LINK_TOOL_BUDGET}"` and set that in `backend/.env` —
+a budget whose variable is unset stops startup rather than guessing.
 
 ## Read what hirers asked
 

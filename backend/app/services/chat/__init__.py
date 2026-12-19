@@ -34,6 +34,7 @@ from app.services.chat.prompt import build_messages
 from app.services.chat.recording import record_question, recorded
 from app.services.chat.model_tools import ModelTools
 from app.services.chat.turn import ChatModel, run_turn
+from app.services.tools import ToolResultsBudget
 
 __all__ = [
     "ChatModel",
@@ -60,6 +61,7 @@ async def answer(
     client: AsyncOpenAI,
     tools: ModelTools,
     settings: Settings,
+    tool_results_budget: ToolResultsBudget = ToolResultsBudget(),
     transcripts: TranscriptRepository | None = None,
     endpoint: str = "/chat/stream",
     question_key: uuid.UUID | None = None,
@@ -119,7 +121,7 @@ async def answer(
                 max=token.max_queries,
             ),
             model=model,
-            tool_results_budget=settings.tool_results_budget_chars,
+            tool_results_budget=tool_results_budget.for_grant(token.kind),
         ),
         transcripts=transcripts,
         token=token,

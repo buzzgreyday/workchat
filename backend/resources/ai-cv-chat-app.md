@@ -24,7 +24,10 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
   is added server-side only and stripped from both the JSON and streaming
   responses, so it never reaches the client; a `system` message arriving in a
   request is dropped rather than forwarded to the model. Tool-call rounds are
-  bounded so a misbehaving model cannot loop indefinitely.
+  bounded so a misbehaving model cannot loop indefinitely. GitHub access is
+  read-only and held to the owner's public repositories on the server's side
+  too: arguments that could reach another account, and search syntax that
+  could widen a query, are refused before a call leaves the backend.
 - **Streaming.** Replies arrive token by token over server-sent events (SSE),
   parsed incrementally on the client and rendered as they land.
 - **Asynchronous throughout.** Async FastAPI handlers, async SQLAlchemy against
@@ -41,7 +44,13 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
   so the model reports figures instead of adding up lists itself, and it
   leaves private activity out. The chat layer depends on a small tool
   interface, not on MCP or the servers behind it, and tool calls in one round
-  run concurrently.
+  run concurrently. Which servers run, and every limit on them, is
+  configuration rather than code: one file, checked when the server starts.
+- **Bounded cost.** Tool output is resent to the model on every later call, so
+  it has a budget: past it, the oldest results are swapped for a one-line note
+  and fetched again only if needed. The budget is set per kind of visitor —
+  tighter for an anonymous guest trial than for a hiring manager with a link —
+  and every tool call has a size cap and a time limit.
 - **Caching.** The tool schema and CV index are loaded once and shared across
   every conversation rather than re-read per request.
 - **Idempotent retries.** Every question carries an idempotency key, and the
