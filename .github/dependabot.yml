@@ -1,0 +1,33 @@
+# Version updates go to development, like any other change: main takes pull
+# requests from development only, and CI's branch policy fails anything else.
+# Without this file every Dependabot PR targeted main and sat there failing,
+# which is how thirteen critical alerts piled up unmerged.
+#
+# Security updates are not governed by target-branch — GitHub always opens
+# them against the default branch — so those still have to be redone on a
+# branch from development.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      backend:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      frontend:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
