@@ -148,6 +148,10 @@ class ToolRouter:
         route = self._routes.get(name)
         return route.description if route else None
 
+    def pending_prefixes(self) -> list[str]:
+        """The name prefixes of servers still being retried: their tools are not known yet, not absent."""
+        return [retry.server.prefix for retry in self._waiting if retry.server.prefix]
+
     def names_from(self, server: ToolServer) -> list[str]:
         return [name for name, route in self._routes.items() if route.server is server]
 

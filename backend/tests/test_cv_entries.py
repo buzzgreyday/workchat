@@ -115,3 +115,12 @@ async def test_a_repository_path_is_told_to_use_the_repository_s_own_tool(tools)
 def test_the_read_tool_says_it_reads_cv_records_only(tools):
     description = next(s["function"]["description"] for s in tools.schemas() if s["function"]["name"] == "read_entry_full")
     assert "CV records only" in description
+
+
+def test_how_to_use_the_cv_travels_with_its_tools(tools):
+    """It was in the system prompt, which is not in the repository; a rename left it stale."""
+    search = next(s["function"]["description"] for s in tools.schemas() if s["function"]["name"] == "search_entry_index")
+    assert "Search the CV before answering" in search
+    assert "tag 'contact'" in search
+    read = next(s["function"]["description"] for s in tools.schemas() if s["function"]["name"] == "read_entry_full")
+    assert "Search the CV before answering" not in read

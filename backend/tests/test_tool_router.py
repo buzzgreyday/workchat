@@ -212,6 +212,15 @@ async def test_a_remote_that_will_not_connect_is_left_out(corpus):
         await router.close()
 
 
+async def test_a_server_being_retried_has_its_prefix_reported_as_pending(corpus):
+    router = ToolRouter()
+    await router.start([cv_tool_server(corpus), echo_server(EchoServer(), connection=UnreachableConnection("gone"))])
+    try:
+        assert router.pending_prefixes() == ["echo_"]
+    finally:
+        await router.close()
+
+
 async def test_a_remote_over_http_that_is_not_listening_is_left_out(corpus):
     """The real transport, against a port nothing listens on."""
     unreachable = StreamableHttpConnection("github", "http://127.0.0.1:9/mcp", {})

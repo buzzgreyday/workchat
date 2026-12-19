@@ -25,6 +25,24 @@ SERVER_NAME = "cv_entries"
 PROGRESS_CODE = KNOWLEDGE_LOOKUP
 SEARCH_TOOL = "search_entry_index"
 READ_TOOL = "read_entry_full"
+CONTACT_TAG = "contact"
+
+INSTRUCTIONS = (
+    "Search the CV before answering any question about the person it belongs to, even "
+    "one that looks general. Open a record in full only when its summary looks relevant "
+    "to the question. If a search comes back thin, search again with broader or different "
+    "words - 'backend' as well as 'server-side', or a specific technology's name - before "
+    "saying the CV does not cover it. For contact details, search with the tag "
+    f"'{CONTACT_TAG}' and give exactly what the record says; never invent any."
+)
+"""
+How to use the CV's tools, sent with them — the steering that depends on the
+tools rather than on the chat's voice. It lived in the system prompt, which is
+not in the repository: a rename meant editing a file on the server by hand,
+and nothing noticed when the two disagreed. Here it is reviewed, tested and
+deployed with the tools it describes. The prompt keeps saying what the chat is
+for; this says how its tools get there.
+"""
 
 _SEARCH_DESCRIPTION = (
     "Search CV records by free-text query and/or tag. Searches full entry content, "

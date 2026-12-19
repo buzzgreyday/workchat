@@ -191,6 +191,18 @@ from 0 of 5 replies quoting code to 2, and firmer wording to no more; the same
 rule as a note on `get_file_contents` took it to 5 of 5. The CV search's own
 `note` is the same idea, and why it works.
 
+How to use the CV's tools — search before answering, open a record only when
+its summary looks relevant, search again more broadly before saying the CV is
+silent, the `contact` tag for contact details — is that server's
+instructions, in `cv_entries.py`. It was in the system prompt, by tool name;
+the prompt is not in the repository, so renaming the tools meant editing the
+server's copy by hand, and nothing noticed if that was missed. The prompt now
+says what the chat is for and names no tools. At startup, any snake_case word
+in it that no server offers is logged as a warning (`tools/mentions.py`) —
+a warning rather than a failed start, since the prompt is prose and a word
+that only looks like a tool name must not take the chat down. A server still
+being retried has its prefix let through: its tools are unknown, not absent.
+
 The CV server runs in-process over the SDK's in-memory transport. The index is
 built at startup and lives here; a separate container would add a network hop
 and a second thing to start in the right order, for nothing. Searching the CV

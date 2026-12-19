@@ -18,16 +18,16 @@ from app.services.tools.router import ToolRouter, ToolServer
 
 def cv_tool_server(search: CVSearch) -> ToolServer:
     """
-    The CV's tools, required and unprefixed.
+    The CV's tools, required and unprefixed, with how to use them.
 
     Required, because a chat that cannot read the CV has nothing to say.
-    Unprefixed, because they are the chat's own and the names the system
-    prompt and the evals use.
+    Unprefixed, because they are the chat's own and the names the evals use.
     """
     return ToolServer(
         connection=InProcessConnection(cv_entries.CVEntriesServer(search).server),
         policy=ToolPolicy(),
         progress_code=cv_entries.PROGRESS_CODE,
+        instructions=cv_entries.INSTRUCTIONS,
         required=True,
     )
 
