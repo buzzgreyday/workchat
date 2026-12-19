@@ -16,7 +16,14 @@ The project consists of a Python backend exposing REST APIs and AI integrations,
 * JWT authentication in two flows — a long-lived link, and a single-use claim
   exchanged for a rotating refresh token and short-lived access token
 * Per-grant query quota, enforced by an atomic UPDATE rather than in memory
-* OpenAI integration
+* OpenAI integration, with every tool the model can call served over MCP
+  (Model Context Protocol) — see [Tools](#tools)
+* The CV as an always-on, in-process MCP server; GitHub's hosted MCP server,
+  read-only and limited to the owner's repositories; and GitHub statistics
+  counted in-process — the optional ones switched on and off in
+  `backend/tool-servers.json`
+* A budget on how much tool output each model call resends, set per kind of
+  grant: tighter for guest trials than for hirers with a link
 * Dockerized development environment
 * TypeScript frontend
 * Plain CSS, no framework
@@ -34,6 +41,8 @@ The project consists of a Python backend exposing REST APIs and AI integrations,
 * PostgreSQL
 * psycopg 3 (binary) — the driver, via `postgresql+psycopg://`
 * OpenAI SDK
+* MCP Python SDK — the client for every tool server, and the CV's own server
+* httpx2 — GitHub's REST and GraphQL APIs, for the statistics
 * uv package manager
 * mypy (typed, checked — see `backend/README.md`)
 
@@ -67,6 +76,7 @@ The project consists of a Python backend exposing REST APIs and AI integrations,
 │   ├── pyproject.toml
 │   ├── README.md
 │   ├── resources             # CV markdown; system-prompt.md + contact.md gitignored
+│   ├── tool-servers.json     # optional tool servers, their limits, and the budget
 │   └── uv.lock
 ├── caddy
 │   └── Dockerfile            # Caddy + rate-limit module, built via xcaddy
@@ -126,10 +136,17 @@ The project consists of a Python backend exposing REST APIs and AI integrations,
                 ▼                             ▼
          Next.js Frontend             FastAPI Backend (/api/*)
                                               │
-                                ┌─────────────┴─────────────┐
-                                ▼                           ▼
-                           PostgreSQL                   OpenAI API
+                         ┌────────────────────┼────────────────────┐
+                         ▼                    ▼                    ▼
+                    PostgreSQL           OpenAI API        GitHub (when configured)
+                                                           MCP server · REST · GraphQL
 ```
+
+Inside the backend, the model's tools come from MCP servers: the CV's own,
+in-process and always on, plus whichever optional servers
+`backend/tool-servers.json` switches on. The chat layer depends only on a small
+tool interface; [`docs/architecture.md`](docs/architecture.md#where-the-tools-come-from)
+has the layers and the reasoning.
 
 ---
 
@@ -251,6 +268,38 @@ To set up a new deployment, copy `backend/.env.production.example` to
 The frontend needs no env file of its own: the only variable it reads is
 `NEXT_PUBLIC_API_URL`, supplied by `environment:` in `docker-compose.yaml` for
 dev and baked in as a build arg in `docker-compose.prod.yaml` for production.
+
+---
+
+# Tools
+
+Every tool the model can call reaches it over MCP. Two lists decide which:
+
+* **Always on:** the CV's own server, in-process — `search_entry_index` and
+  `read_entry_full`. No configuration can name it or switch it off.
+* **Optional:** `backend/tool-servers.json` (another file with
+  `TOOL_SERVERS_PATH`). It has three sections:
+
+| Section | What it holds |
+| --- | --- |
+| `in_process` | Servers that run inside the backend, from a fixed registry. Each has `enabled: true/false`, its own `options`, an optional `policy` and `connection` block. Today: `github_stats`. |
+| `remote` | Servers reached over the network: URL, headers, a `policy` (tools offered, allowed argument values and patterns, refused search syntax, result size) and a `connection` block (timeouts, retry interval). Today: `github`. |
+| `budget` | `tool_results_chars` per kind of grant — how much tool output the model has already read goes back to it on each call. `link` is the default; `trial` is tighter. Over it, results are trimmed down to `trim_to_fraction` of it. No budget may be smaller than one server's largest result. |
+
+Any string in the file may say `${VAR}` and is filled from the environment, so
+secrets and the owner's account stay in `backend/.env` and the committed file
+names nobody. Both GitHub servers need two variables, and stay off without them:
+
+```bash
+GITHUB_MCP_TOKEN=github_pat_…   # fine-grained, Public repositories (read-only), nothing else
+GITHUB_OWNER=your-github-handle # the only account they may read
+```
+
+A mistake in the file stops startup, even in a section that is switched off. An
+optional server that cannot be reached is left out, logged and retried in the
+background; the CV's own failing stops startup. Setup is in
+[`docs/deployment.md`](docs/deployment.md#github-in-the-chat), and what reaches
+GitHub is in [`docs/privacy.md`](docs/privacy.md#github).
 
 ---
 
@@ -732,4 +781,6 @@ Possible future enhancements include:
 * API versioning — partly done: the auth endpoints are under `/v2`, the chat ones
   are deliberately unversioned so existing links keep working
 * Chat client polymorph and factory (YAGNI)
+* ~~Pluggable tools~~ — done: every tool is an MCP server, the optional ones
+  configured in `backend/tool-servers.json`; see [Tools](#tools)
 

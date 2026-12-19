@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictInt
 
 from app.common.config import MAX_MESSAGE_CHARS
 from app.common.models.conversation import MessageRole, MessageStatus
-from app.common.models.token import TokenVersion
+from app.common.models.token import GrantKind, TokenVersion
 
 class Usage(BaseModel):
     used: int
@@ -132,6 +132,9 @@ class TokenContext(BaseModel):
     # lived and reissued on demand. This is the date after which no amount of
     # refreshing helps, which is the one a client can usefully display.
     expires_at: datetime
+    # Issued to someone as a link, or opened by a visitor as a trial — which
+    # decides, for instance, how much tool output a turn may resend.
+    kind: GrantKind = "link"
 
 class JWT(BaseModel):
     """

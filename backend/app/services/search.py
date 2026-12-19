@@ -4,7 +4,8 @@ Searching the CV.
 Nothing here knows an LLM exists. It takes strings and returns records, which is
 what lets it be exercised — and its ranking argued about — without a model, a
 tool schema or a vendor SDK in the process. The adapter that turns these results
-into something a model can read lives in `app/services/chat/tooling.py`.
+into something a model can read is the CV's tool server, in
+`app/services/tools/cv_entries.py`.
 """
 
 import asyncio

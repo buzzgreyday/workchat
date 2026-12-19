@@ -68,7 +68,7 @@ async def test_tool_call_loop_is_bounded(client, issued_token, openai_mock):
         async def _chunks():
             call = MagicMock(index=0, id="call_1")
             call.function = MagicMock(arguments="{}")
-            call.function.name = "search_cv"
+            call.function.name = "search_entry_index"
             yield MagicMock(choices=[MagicMock(delta=MagicMock(content=None, tool_calls=[call]), finish_reason=None)])
             yield MagicMock(
                 choices=[MagicMock(delta=MagicMock(content=None, tool_calls=None), finish_reason="tool_calls")]
@@ -282,7 +282,7 @@ async def test_a_search_is_announced_without_saying_what_for(client, issued_toke
         async def _chunks():
             call = MagicMock(index=0, id="call_1", type="function")
             call.function = MagicMock(arguments='{"query": "a-secret-search-term"}')
-            call.function.name = "search_cv"
+            call.function.name = "search_entry_index"
             yield MagicMock(choices=[MagicMock(delta=MagicMock(content=None, tool_calls=[call]), finish_reason=None)])
             yield MagicMock(
                 choices=[MagicMock(delta=MagicMock(content=None, tool_calls=None), finish_reason="tool_calls")]
@@ -301,7 +301,7 @@ async def test_a_search_is_announced_without_saying_what_for(client, issued_toke
         {"type": "state", "code": "composing"},
     ]
     progress_text = str(_progress(resp))
-    assert "search_cv" not in progress_text
+    assert "search_entry_index" not in progress_text
     assert "a-secret-search-term" not in progress_text
 
 

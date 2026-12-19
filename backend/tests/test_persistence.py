@@ -76,7 +76,7 @@ async def test_chat_persists_user_and_assistant_rows(client, issued_token, db_se
 
 
 async def test_chat_stream_persists_on_client_abort(
-    client, issued_token, db_session, session_maker, openai_mock
+    client, issued_token, db_session, session_maker, openai_mock, model_tools
 ):
     """
     The case the design exists for: the client hangs up mid-reply.
@@ -90,7 +90,6 @@ async def test_chat_stream_persists_on_client_abort(
     """
     from app.common.models import ChatRequest, TokenContext
     from app.services.chat import answer
-    from app.services.chat.tooling import get_tooling
 
     # A real token row, so the FKs resolve.
     token_row = (await db_session.execute(select(DatabaseToken))).scalars().first()
@@ -109,7 +108,7 @@ async def test_chat_stream_persists_on_client_abort(
         request=ChatRequest(message="tell me everything"),
         token=token,
         client=openai_mock,
-        tooling=get_tooling(),
+        tools=model_tools,
         settings=get_settings(),
         transcripts=SQLTranscriptRepository(session_maker),
         endpoint="/chat/stream",
@@ -265,7 +264,7 @@ async def test_a_retry_stores_the_question_if_the_first_attempt_could_not(
 
 
 async def test_a_hang_up_mid_reply_can_be_retried_for_nothing(
-    client, issued_token, db_session, session_maker, openai_mock
+    client, issued_token, db_session, session_maker, openai_mock, model_tools
 ):
     """
     The reason retries exist. Driven against the generator, like the abort test
@@ -274,7 +273,6 @@ async def test_a_hang_up_mid_reply_can_be_retried_for_nothing(
     from app.common.models import ChatRequest, TokenContext
     from app.repositories.sql import SQLTokenRepository
     from app.services.chat import answer
-    from app.services.chat.tooling import get_tooling
 
     token_row = (await db_session.execute(select(DatabaseToken))).scalars().first()
     tokens = SQLTokenRepository(db_session, notify_throttle=timedelta(hours=1))
@@ -296,7 +294,7 @@ async def test_a_hang_up_mid_reply_can_be_retried_for_nothing(
             expires_at=token_row.expires_at,
         ),
         client=openai_mock,
-        tooling=get_tooling(),
+        tools=model_tools,
         settings=get_settings(),
         transcripts=SQLTranscriptRepository(session_maker),
         question_key=key,
@@ -312,7 +310,7 @@ async def test_a_hang_up_mid_reply_can_be_retried_for_nothing(
 
 
 async def test_a_hang_up_as_the_stream_opens_leaves_the_question_to_the_retry(
-    client, issued_token, db_session, session_maker, openai_mock
+    client, issued_token, db_session, session_maker, openai_mock, model_tools
 ):
     """
     The opening frame goes out before the question is stored, so a client gone
@@ -321,7 +319,6 @@ async def test_a_hang_up_as_the_stream_opens_leaves_the_question_to_the_retry(
     """
     from app.common.models import ChatRequest, TokenContext
     from app.services.chat import TurnStarted, answer
-    from app.services.chat.tooling import get_tooling
 
     token_row = (await db_session.execute(select(DatabaseToken))).scalars().first()
     token = TokenContext(
@@ -336,7 +333,7 @@ async def test_a_hang_up_as_the_stream_opens_leaves_the_question_to_the_retry(
         request=ChatRequest(message="gone already"),
         token=token,
         client=openai_mock,
-        tooling=get_tooling(),
+        tools=model_tools,
         settings=get_settings(),
         transcripts=SQLTranscriptRepository(session_maker),
     )

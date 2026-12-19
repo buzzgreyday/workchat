@@ -194,10 +194,10 @@ def read_trace(history: list[dict]) -> dict:
         if message.get("role") == "assistant":
             for call in message.get("tool_calls") or []:
                 pending[call.get("id")] = call.get("function", {}).get("name")
-                if call.get("function", {}).get("name") == "get_full_entry":
+                if call.get("function", {}).get("name") == "read_entry_full":
                     fetches.append(call["function"].get("arguments", ""))
         elif message.get("role") == "tool":
-            if pending.get(message.get("tool_call_id")) != "search_cv":
+            if pending.get(message.get("tool_call_id")) != "search_entry_index":
                 continue
             try:
                 count = json.loads(message.get("content") or "{}").get("count")
@@ -211,7 +211,7 @@ def read_trace(history: list[dict]) -> dict:
         for message in history
         if message.get("role") == "assistant"
         for call in message.get("tool_calls") or []
-        if call.get("function", {}).get("name") == "search_cv"
+        if call.get("function", {}).get("name") == "search_entry_index"
     ]
     for search, query in zip(searches, queries):
         search["query"] = query

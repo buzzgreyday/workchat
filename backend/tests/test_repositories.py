@@ -725,7 +725,7 @@ async def test_record_reply_stores_the_outcome(transcripts, conversations, grant
         endpoint="/chat",
         request_id=uuid.uuid4().hex,
         outcome=ReplyOutcome(
-            status="completed", finish_reason="stop", tool_names=["search_cv"],
+            status="completed", finish_reason="stop", tool_names=["search_entry_index"],
             tool_calls_count=1, model="gpt-4.1-nano", latency_ms=42,
         ),
     )
@@ -733,7 +733,7 @@ async def test_record_reply_stores_the_outcome(transcripts, conversations, grant
     _, messages = await conversations.get_with_messages(conversation_id)
     reply = next(m for m in messages if m.role == "assistant")
     assert reply.status == "completed"
-    assert reply.tool_names == "search_cv"
+    assert reply.tool_names == "search_entry_index"
     assert reply.latency_ms == 42
 
 

@@ -2,13 +2,20 @@ import uuid
 from datetime import datetime, timezone
 from enum import IntEnum
 
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.exceptions import AppError, InvalidToken, TokenExpired, TokenRevoked
 from app.common.logging.logging import logger
 from app.common.models.utc import UTCDateTime
+
+
+# Who a grant is for: someone it was issued to as a link, or a visitor who
+# opened a trial. The chat treats them alike except where a setting says
+# otherwise — the tool-results budget, for one.
+GrantKind = Literal["link", "trial"]
+GRANT_KINDS: tuple[str, ...] = get_args(GrantKind)
 
 
 class TokenVersion(IntEnum):
@@ -52,7 +59,7 @@ class Grant(BaseModel):
     version: TokenVersion = TokenVersion.V1
     # "link" for a grant issued to someone, "trial" for one a visitor opened
     # for themselves (see the tokens.kind column).
-    kind: Literal["link", "trial"] = "link"
+    kind: GrantKind = "link"
     created_at: UTCDateTime = Field(default_factory=lambda: datetime.now(tz=timezone.utc))
 
     def refusal(self, now: datetime, expected_version: TokenVersion | None = None) -> AppError | None:

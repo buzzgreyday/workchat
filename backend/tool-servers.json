@@ -1,0 +1,89 @@
+{
+  "budget": {
+    "tool_results_chars": {
+      "link": 40000,
+      "trial": 25000
+    },
+    "trim_to_fraction": 0.5
+  },
+  "in_process": {
+    "github_stats": {
+      "enabled": true,
+      "progress_code": "stats_lookup",
+      "instructions": "Counted statistics about the CV owner's public GitHub work (account ${GITHUB_OWNER}): repositories, language shares and contributions over a year. Use these for any question about how much, how many or how often — report the figures they give rather than adding numbers up yourself. Public work only.",
+      "options": {
+        "owner": "${GITHUB_OWNER}",
+        "token": "${GITHUB_MCP_TOKEN}",
+        "api_url": "https://api.github.com",
+        "graphql_url": "https://api.github.com/graphql",
+        "cache_seconds": 3600,
+        "cache_entries": 64,
+        "request_timeout_seconds": 15
+      },
+      "policy": {
+        "max_result_chars": 20000
+      },
+      "connection": {
+        "connect_timeout_seconds": 15,
+        "call_timeout_seconds": 30,
+        "retry_seconds": 30,
+        "retry_max_seconds": 600
+      }
+    }
+  },
+  "remote": {
+    "github": {
+      "transport": "streamable-http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_MCP_TOKEN}",
+        "X-MCP-Toolsets": "repos,git",
+        "X-MCP-Tools": "get_file_contents,get_repository_tree,list_commits,get_commit,list_branches,search_code,search_repositories",
+        "X-MCP-Readonly": "true"
+      },
+      "progress_code": "code_lookup",
+      "instructions": "Reads the CV owner's public GitHub repositories (owner ${GITHUB_OWNER}) and nothing else. Use it to show the code or history behind something the CV describes — find the repository with search_repositories or from the CV entry, then look at files and commits. The CV is the source for what the owner did; the code is the evidence for it.",
+      "policy": {
+        "allowed_tools": [
+          "get_file_contents",
+          "get_repository_tree",
+          "list_commits",
+          "get_commit",
+          "list_branches",
+          "search_code",
+          "search_repositories"
+        ],
+        "allowed_arguments": {
+          "owner": [
+            "${GITHUB_OWNER}"
+          ]
+        },
+        "search_owners": [
+          "${GITHUB_OWNER}"
+        ],
+        "refused_query_patterns": [
+          "\\bOR\\b",
+          "\\bNOT\\b",
+          "\\bAND\\b",
+          "(^|\\s)-",
+          "[()]"
+        ],
+        "argument_patterns": {
+          "repo": "^(?!\\.{1,2}$)[A-Za-z0-9_.-]{1,100}$",
+          "path": "^(?!.*(^|/)\\.\\.(/|$))[^?#\\\\]{0,500}$",
+          "path_filter": "^(?!.*(^|/)\\.\\.(/|$))[^?#\\\\]{0,500}$",
+          "ref": "^(?!.*\\.\\.)[A-Za-z0-9_./-]{1,250}$",
+          "sha": "^(?!.*\\.\\.)[A-Za-z0-9_./-]{1,250}$",
+          "tree_sha": "^(?!.*\\.\\.)[A-Za-z0-9_./-]{1,250}$"
+        },
+        "max_result_chars": 20000
+      },
+      "connection": {
+        "connect_timeout_seconds": 15,
+        "call_timeout_seconds": 30,
+        "retry_seconds": 30,
+        "retry_max_seconds": 600
+      }
+    }
+  }
+}
