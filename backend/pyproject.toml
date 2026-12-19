@@ -8,6 +8,7 @@ dependencies = [
     "aiofiles>=25.1.0",
     "alembic>=1.18.5",
     "fastapi[standard]==0.140.13",
+    "mcp>=2.4.0",
     "openai>=2.50.0",
     "psycopg[binary]>=3.3.4",
     "pyjwt>=2.10.0",

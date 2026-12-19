@@ -27,6 +27,24 @@ day. A hash of a short question could be matched by someone guessing that exact
 question, but anyone able to read this table can also read `chat_messages`, which
 holds the text itself.
 
+## GitHub
+
+Only when `GITHUB_MCP_TOKEN` is set. The chat can then read the owner's public
+repositories through GitHub's hosted MCP server, and when it does, **what it
+asks GitHub is derived from a hirer's question** — a search term, a file path —
+and goes to GitHub with the owner's token. The question itself does not, nor
+anything identifying the hirer. Nothing GitHub returns is stored: the transcript
+keeps the name of a tool that ran, never its arguments or result. The result
+does travel back to the hirer's browser inside the signed history, as the CV's
+search results always have — it is the owner's public code, so that is the
+hirer seeing what they asked about.
+
+The token should be fine-grained, read-only, and limited to public
+repositories (see [deployment.md](deployment.md#github-in-the-chat)), and the
+backend also refuses calls naming any other owner. Repository content is text
+someone wrote and the model reads, so it is untrusted input: read-only access
+and the owner allowlist are what bound what it could talk the model into.
+
 ## Guest trials
 
 When trials are on (`TRIAL_ENABLED`), a visitor with no link can ask a few

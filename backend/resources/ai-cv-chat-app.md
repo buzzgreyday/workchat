@@ -1,18 +1,18 @@
 ---
 title: AI CV Chat Application
 type: project
-tags: [python, fastapi, typescript, nextjs, react, postgresql, sqlalchemy, alembic, docker, full-stack, full-stack-developer, backend, frontend, rest-api, jwt, openai, tailwind, tool-calling, llm, software-engineer, security, authentication, sse, server-sent-events, streaming, async, concurrency, bash, shell-scripting, caching, idempotency, software-architecture, api-contracts, web-components, privacy, testing, evals, mypy, ci-cd, github-actions, transactions]
+tags: [python, fastapi, typescript, nextjs, react, postgresql, sqlalchemy, alembic, docker, full-stack, full-stack-developer, backend, frontend, rest-api, jwt, openai, tailwind, tool-calling, mcp, model-context-protocol, llm, software-engineer, security, authentication, sse, server-sent-events, streaming, async, concurrency, bash, shell-scripting, caching, idempotency, software-architecture, api-contracts, web-components, privacy, testing, evals, mypy, ci-cd, github-actions, transactions]
 dates: "2026-"
 summary: "This chat application itself — a full-stack AI-powered CV assistant (FastAPI/PostgreSQL backend, Next.js/TypeScript frontend, Dockerized) that lets hiring managers query Michael's CV through a tool-calling LLM agent instead of a static resume. BUILT BY MICHAEL: his own project, not a third-party product - the tool the hirer is using is itself one of his work samples. LIVE: deployed and serving this conversation."
 ---
 
 ## Technologies
-Backend: Python, FastAPI, SQLAlchemy (async), Alembic migrations, PostgreSQL, JWT-based access tokens, OpenAI tool-calling.
+Backend: Python, FastAPI, SQLAlchemy (async), Alembic migrations, PostgreSQL, JWT-based access tokens, OpenAI tool-calling, tools served over MCP (Model Context Protocol).
 Frontend: Next.js, React, TypeScript, plain CSS (built with Tailwind CSS until October 2026).
 Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
 
 ## What it does
-- The chat interface a hiring manager is using right now: questions are answered by an LLM agent that calls retrieval tools (search_cv, get_full_entry) over these CV records, rather than a static PDF resume.
+- The chat interface a hiring manager is using right now: questions are answered by an LLM agent that calls retrieval tools (search_entry_index, read_entry_full) over these CV records, rather than a static PDF resume. It can also read Michael's public GitHub repositories, to show the code and commit history behind something the CV describes.
 - Backend: FastAPI serving a streaming chat endpoint, async PostgreSQL access via SQLAlchemy, Alembic-managed schema migrations, and per-hirer JWT access tokens scoped by expiry and query count.
 - Frontend: Next.js/TypeScript chat UI with streamed responses, styled in plain CSS. It began on Tailwind CSS and moved off it in October 2026, to keep button and effect work in readable stylesheets.
 - Guest trial: a visitor without a link can be offered a few questions, earned with an invisible proof-of-work in the browser and limited to one trial per IP address per day. Addresses are never stored, only a keyed hash that is deleted when its day ends.
@@ -33,6 +33,12 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
 - **Shell scripting.** Bash underpins the operational side: the container
   entrypoint that applies Alembic migrations on start, and the backup scripts
   that dump the database and pull the private resources off the server.
+- **Tools over MCP.** Every tool the model can call comes from an MCP
+  (Model Context Protocol) server: the CV's own runs in-process, and GitHub's
+  hosted server is connected read-only and limited to Michael's repositories.
+  Adding a capability is a configured server rather than new code, and the
+  chat layer depends on a small tool interface, not on MCP or the servers
+  behind it. Tool calls in one round run concurrently.
 - **Caching.** The tool schema and CV index are loaded once and shared across
   every conversation rather than re-read per request.
 - **Idempotent retries.** Every question carries an idempotency key, and the

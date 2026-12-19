@@ -109,6 +109,10 @@ class Settings:
     resources_dir: Path
     system_prompt_path: Path
     system_prompt: str
+    # The remote tool servers to connect at startup (services/tools/config.py).
+    # Only the path is a setting; the file is read in the lifespan, asynchronously,
+    # by the package that knows what it means.
+    tool_servers_path: Path
 
     # --- modes ---
     dev_mode: bool
@@ -274,6 +278,9 @@ class Settings:
             resources_dir=resources_dir,
             system_prompt_path=system_prompt_path,
             system_prompt=cls._read_system_prompt(system_prompt_path),
+            tool_servers_path=Path(
+                os.environ.get("TOOL_SERVERS_PATH") or (BACKEND_DIR / "tool-servers.json")
+            ),
             dev_mode=dev_mode,
             log_chat_content=env_bool("LOG_CHAT_CONTENT", default=False),
             sql_echo=env_bool("SQL_ECHO", default=False),

@@ -9,6 +9,7 @@ export const PROGRESS_CODES = [
   "preprocessing",
   "composing",
   "knowledge_lookup",
+  "code_lookup",
 ] as const;
 
 export type ProgressCode = (typeof PROGRESS_CODES)[number];

@@ -32,12 +32,12 @@ from app.services.chat.events import (
 from app.services.chat import history as signed_history
 from app.services.chat.prompt import build_messages
 from app.services.chat.recording import record_question, recorded
-from app.services.chat.tooling import ChatTooling
+from app.services.chat.model_tools import ModelTools
 from app.services.chat.turn import ChatModel, run_turn
 
 __all__ = [
     "ChatModel",
-    "ChatTooling",
+    "ModelTools",
     "ModelCalled",
     "RoundFinished",
     "TokenProduced",
@@ -58,7 +58,7 @@ async def answer(
     request: ChatRequest,
     token: TokenContext,
     client: AsyncOpenAI,
-    tooling: ChatTooling,
+    tools: ModelTools,
     settings: Settings,
     transcripts: TranscriptRepository | None = None,
     endpoint: str = "/chat/stream",
@@ -111,7 +111,7 @@ async def answer(
     events = recorded(
         run_turn(
             client=client,
-            tooling=tooling,
+            tools=tools,
             messages=build_messages(request.message, history, settings.system_prompt),
             usage=Usage(
                 used=token.used_queries,

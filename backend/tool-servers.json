@@ -1,0 +1,30 @@
+{
+  "servers": {
+    "github": {
+      "transport": "streamable-http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_MCP_TOKEN}",
+        "X-MCP-Toolsets": "repos,git",
+        "X-MCP-Tools": "get_file_contents,get_repository_tree,list_commits,get_commit,list_branches,search_code,search_repositories",
+        "X-MCP-Readonly": "true"
+      },
+      "progress_code": "code_lookup",
+      "instructions": "Reads Michael's public GitHub repositories (owner buzzgreyday) and nothing else. Use it to show the code or history behind something the CV describes — find the repository with search_repositories or from the CV entry, then look at files and commits. The CV is the source for what Michael did; the code is the evidence for it.",
+      "policy": {
+        "allowed_tools": [
+          "get_file_contents",
+          "get_repository_tree",
+          "list_commits",
+          "get_commit",
+          "list_branches",
+          "search_code",
+          "search_repositories"
+        ],
+        "allowed_arguments": {"owner": ["buzzgreyday"]},
+        "search_owners": ["buzzgreyday"],
+        "max_result_chars": 20000
+      }
+    }
+  }
+}

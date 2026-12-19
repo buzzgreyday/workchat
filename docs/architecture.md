@@ -71,8 +71,9 @@ and six things were duplicated between them.
 
 While a hirer waits for the first word, the stream says what is happening:
 `{"type": "state", "code": "preprocessing"}` as it opens, `"composing"` before
-each model call, and `{"type": "thought", "code": "knowledge_lookup"}` before each
-tool. Codes rather than sentences, so the wording stays with the rest of the
+each model call, and a `thought` before each tool — `knowledge_lookup` for the
+CV, `code_lookup` for GitHub, whatever the tool's server is configured to say.
+Codes rather than sentences, so the wording stays with the rest of the
 frontend's, and a fixed list, so what the model chose to search for never reaches
 the browser. Auth, the spend and the idempotency check finish before the stream
 opens, because they answer with real statuses; there is no frame for them. The
@@ -88,10 +89,47 @@ the instance and relied on the route building a fresh one per request.
 how the recorder knows what a turn did when it is aborted and the terminal event
 never arrives — the job the mutable attributes used to do.
 
-Searching the CV (`app/services/search.py`) imports no vendor SDK. What the model
-is shown and told about those results — the schemas, the JSON encoding, the
-prose steering it toward opening an entry rather than answering from a summary —
-is the adapter's, in `app/services/chat/tooling.py`.
+Everything an eval would notice is still an orderly sequence: the calls a model
+asks for in one round run at once, and their results go back in the order it
+asked for them.
+
+### Where the tools come from
+
+Every tool reaches the model over MCP, the CV's own included:
+
+```
+run_turn            the loop
+  └─ ModelTools     chat/model_tools.py — OpenAI's shapes: schemas, JSON arguments
+       └─ ToolProvider   the one contract the chat depends on
+            └─ ToolRouter     services/tools — public names, routing, a policy per server
+                 └─ one MCP session per server
+                      ├─ cv_entries   in this process: search_entry_index, read_entry_full
+                      └─ github       GitHub's hosted server, read-only, when configured
+```
+
+Nothing in `app/services/chat/` imports `mcp`, and nothing in
+`app/services/tools/` imports `openai`. Adding a capability is a server in
+`backend/tool-servers.json`, not code: its URL, its headers with secrets as
+`${VAR}`, which of its tools to offer, which values arguments may take, a cap on
+result size and the progress code to show. A server whose secret is unset is
+skipped, which is how GitHub is off by default; a file that cannot be read stops
+startup. The alternative — an environment variable per setting per server — was
+fine for one server and does not hold lists.
+
+The CV server runs in-process over the SDK's in-memory transport. The index is
+built at startup and lives here; a separate container would add a network hop
+and a second thing to start in the right order, for nothing. Searching the CV
+(`app/services/search.py`) still imports no vendor SDK: what the model is shown
+and told about the results — the schemas, the JSON encoding, the prose steering
+it toward reading an entry rather than answering from a summary — is the
+server's, in `app/services/tools/cv_entries.py`.
+
+A remote server that fails to connect at startup is left out and logged, and a
+call whose connection broke is retried once on a fresh session. The CV server
+failing stops startup, as an empty corpus does. Each session lives in a task of
+its own, because the SDK's client holds a task group that must be left from the
+task that entered it — and a reconnect starts from whichever request noticed.
+The reasoning behind each of these is in the `app/services/tools/` docstrings.
 
 Where the records come from is a third thing again, in `app/services/indexing.py`:
 the backend scans `backend/resources/` at startup, parses each file's frontmatter

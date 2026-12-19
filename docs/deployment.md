@@ -191,6 +191,31 @@ address, and for how long, is in [privacy.md](privacy.md#guest-trials).
 To turn trials off again, unset `TRIAL_ENABLED` and restart the backend; the
 endpoints answer 404 and the chat goes back to asking for a link.
 
+## GitHub in the chat
+
+Off until you give it a token. The chat can then read your public repositories
+— files, commits, code search — to show the code behind something the CV says.
+It connects to GitHub's hosted MCP server, so nothing new runs on the host.
+
+1. Create a **fine-grained** personal access token at
+   github.com → Settings → Developer settings: resource owner yourself,
+   **Public repositories (read-only)**, no other permissions, an expiry you will
+   remember to renew.
+2. In `backend/.env`: `GITHUB_MCP_TOKEN=github_pat_…`
+3. `docker compose -f docker-compose.prod.yaml up -d backend`. The log says
+   `Tool server connected` with the github tools listed; without a token it
+   says `Tool server skipped`.
+
+What it may read is in `backend/tool-servers.json`: which tools, which owner
+(`allowed_arguments.owner`, `search_owners`), and how long a result may be.
+**A fork must change the owner there**, or its chat reads the author's
+repositories. `TOOL_SERVERS_PATH` points at a different file. The file is part
+of the image, so changing it takes a rebuild — which a deploy does anyway.
+
+If GitHub is down at startup the backend starts without it and says so in the
+log; restart the backend to try again. What reaches GitHub is in
+[privacy.md](privacy.md#github).
+
 ## Read what hirers asked
 
 Chat turns are stored in Postgres and read through the admin API, using the same

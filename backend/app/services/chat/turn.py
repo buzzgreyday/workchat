@@ -11,6 +11,7 @@ Everything a turn accumulates lives in locals. There is no instance, so a second
 call cannot inherit the first one's tool counts, reply or messages.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -36,7 +37,7 @@ from app.services.chat.events import (
     TurnFinished,
 )
 from app.services.chat.prompt import strip_system
-from app.services.chat.tooling import ChatTooling, ToolCall, ToolCallFunction
+from app.services.chat.model_tools import ModelTools, ToolCall, ToolCallFunction
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,7 +63,7 @@ class ChatModel:
 
 async def run_turn(
     client: AsyncOpenAI,
-    tooling: ChatTooling,
+    tools: ModelTools,
     messages: list[ChatCompletionMessageParam],
     usage: Usage,
     *,
@@ -80,7 +81,7 @@ async def run_turn(
 
     for _ in range(max_rounds):
         round_ = _Round()
-        async for event in round_.run(client, tooling, model, messages):
+        async for event in round_.run(client, tools, model, messages):
             yield event
         reply += round_.content
 
@@ -90,7 +91,7 @@ async def run_turn(
 
         calls = _assemble(round_.pending)
         messages.append(_assistant_tool_call_message(round_.content, calls))
-        async for event in _run_tools(tooling, calls, messages):
+        async for event in _run_tools(tools, calls, messages):
             yield event
     else:
         # The budget ran out with the model still asking for tools. Ending
@@ -100,7 +101,7 @@ async def run_turn(
         # from what was already fetched.
         logger.warning("Tool-call rounds exhausted without a final reply", extra={"max_rounds": max_rounds})
         round_ = _Round()
-        async for event in round_.run(client, tooling, model, messages, tool_choice="none"):
+        async for event in round_.run(client, tools, model, messages, tool_choice="none"):
             yield event
         reply += round_.content
         _append_assistant(messages, round_.content)
@@ -130,7 +131,7 @@ class _Round:
     async def run(
         self,
         client: AsyncOpenAI,
-        tooling: ChatTooling,
+        tools: ModelTools,
         model: ChatModel,
         messages: list[ChatCompletionMessageParam],
         **options: Any,
@@ -139,7 +140,7 @@ class _Round:
         response = await client.chat.completions.create(
             **model.call_options(),
             messages=messages,
-            tools=await tooling.schemas(),
+            tools=tools.schemas(),
             stream=True,
             **options,
         )
@@ -188,19 +189,31 @@ def _assemble(pending: dict[int, dict[str, Any]]) -> list[ToolCall]:
 
 
 async def _run_tools(
-    tooling: ChatTooling, calls: list[ToolCall], messages: list[ChatCompletionMessageParam]
+    tools: ModelTools, calls: list[ToolCall], messages: list[ChatCompletionMessageParam]
 ) -> AsyncIterator[TurnEvent]:
-    """Run each call and append its result where the next round will see it."""
+    """
+    Run a round's calls at once, and append their results in the order asked.
+
+    Concurrently, because a model that asks for three entries in one round is
+    asking for three independent reads, and a remote one can take a second
+    each. The results still go into `messages` in the model's order, which is
+    the order its `tool_calls` listed them in.
+    """
+    runnable = [call for call in calls if call.is_runnable]
     for call in calls:
         if not call.is_runnable:
             # Incomplete across the chunks that carried it. Sending a tool
             # message with a null id is rejected by the next request, so the
             # turn is better off without it.
             logger.warning("Dropping an incomplete tool call", extra={"name": call.function.name})
-            continue
+
+    for call in runnable:
         logger.info("Running a tool for the model", extra={"tool": call.function.name})
-        yield ToolStarted(name=call.function.name)
-        result = await tooling.run(call.function.name, call.function.arguments)
+        yield ToolStarted(name=call.function.name, progress_code=tools.progress_code(call.function.name))
+
+    results = await asyncio.gather(*(tools.run(call.function.name, call.function.arguments) for call in runnable))
+
+    for call, result in zip(runnable, results):
         tool_message: ChatCompletionToolMessageParam = {
             "role": "tool",
             "tool_call_id": cast(str, call.id),

@@ -3,7 +3,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from openai import AsyncOpenAI
 from starlette.responses import StreamingResponse
@@ -22,8 +22,8 @@ from app.repositories.base import RefreshSessionRepository, TokenRepository, Tra
 from app.services import chat as chat_service
 from app.services.auth import Authenticator, bearer_scheme, get_authenticator
 from app.services.chat import (
-    ChatTooling,
     ModelCalled,
+    ModelTools,
     TokenProduced,
     ToolStarted,
     TurnEvent,
@@ -31,9 +31,19 @@ from app.services.chat import (
     TurnFinished,
     TurnStarted,
 )
-from app.services.chat.tooling import get_tooling
 
 router = APIRouter(tags=["Chat"])
+
+
+def get_model_tools(request: Request) -> ModelTools:
+    """
+    The tools the lifespan connected, shared by every request.
+
+    Read from the application rather than built here: connecting a tool server
+    is a handshake, sometimes over the network, and belongs to startup.
+    """
+    tools: ModelTools = request.app.state.model_tools
+    return tools
 
 
 def wire(event: TurnEvent) -> dict[str, Any] | None:
@@ -53,7 +63,7 @@ def wire(event: TurnEvent) -> dict[str, Any] | None:
     if isinstance(event, ModelCalled):
         return {"type": "state", "code": "composing"}
     if isinstance(event, ToolStarted):
-        return {"type": "thought", "code": "knowledge_lookup"}
+        return {"type": "thought", "code": event.progress_code}
     if isinstance(event, TokenProduced):
         return {"type": "token", "value": event.text}
     if isinstance(event, TurnFinished):
@@ -98,14 +108,14 @@ async def chat_stream(
     sessions: RefreshSessionRepository = Depends(get_refresh_session_repository),
     authenticator: Authenticator = Depends(get_authenticator),
     client: AsyncOpenAI = Depends(get_openai_client),
-    tooling: ChatTooling = Depends(get_tooling),
+    tools: ModelTools = Depends(get_model_tools),
     transcripts: TranscriptRepository = Depends(get_transcript_repository),
     settings: Settings = Depends(get_settings),
 ) -> StreamingResponse:
     """
     The only chat endpoint.
 
-    Client and tooling arrive as dependencies so they can be swapped in tests
+    Client and tools arrive as dependencies so they can be swapped in tests
     while staying singletons in production.
 
     The question is spent here, in the body, rather than by a dependency.
@@ -144,7 +154,7 @@ async def chat_stream(
         request=req,
         token=token,
         client=client,
-        tooling=tooling,
+        tools=tools,
         settings=settings,
         transcripts=transcripts,
         endpoint="/chat/stream",

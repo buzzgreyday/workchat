@@ -99,6 +99,9 @@ test("the wait says what is happening, step by step, until the reply starts", as
   await stream.push(thought("knowledge_lookup"));
   await expect(page.getByText("Searching the CV…")).toBeVisible();
 
+  await stream.push(thought("code_lookup"));
+  await expect(page.getByText("Reading the code on GitHub…")).toBeVisible();
+
   // The dots are for a session opening, not for this.
   await expect(page.locator(".typing-dots")).toHaveCount(0);
 });
