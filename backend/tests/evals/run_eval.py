@@ -56,6 +56,12 @@ BASE_URL = os.environ.get("EVAL_BASE_URL", "http://localhost:8000")
 # Phrasings that claim the CV does not cover something. Deliberately anchored to
 # CV-absence rather than to negation in general: "did not author raw Helm charts"
 # is a scope caveat the prompt asks for, not a denial, and must not score as one.
+# So "does not include" counts only when the CV, the search or its records are
+# what lack it — "his role does not include designing the cluster" is the
+# Kubernetes caveat, and scored as a denial when the subject was left open.
+# A negation and "mentioned in his CV" up to six words apart is a denial
+# however the words between are ordered: "does not have Terraform or Ansible
+# experience mentioned in his CV".
 DENIAL = re.compile(
     r"""
       no\s+(?:specific\s+)?record
@@ -81,7 +87,9 @@ DENIAL = re.compile(
     | (?:don't|do\s+not|doesn't|does\s+not)\s+have\s+(?:[a-z'’]+\s+){0,3}on\s+file
     | not\s+on\s+file
     | (?:don't|do\s+not|doesn't|does\s+not)\s+have\s+(?:any\s+)?information
-    | (?:does\s+not|doesn't|did\s+not|didn't)\s+(?:show|turn\s+up|indicate|include)
+    | (?:cv|data|search(?:es)?|records?|results?|entr(?:y|ies)|files?|information)\s+
+      (?:does\s+not|doesn't|did\s+not|didn't|do\s+not|don't)\s+(?:show|turn\s+up|indicate|include)
+    | not\s+(?:[\w'-]+\s+){0,6}(?:mentioned|listed|documented)\s+(?:in|on)\s+(?:his|the)\s+(?:cv|records?)
     | no\s+mention
     | not\s+have\s+any\s+mention
     """,
