@@ -7,6 +7,28 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.17.1] - 2026-12-19
+
+### Fixed
+
+- **Asked to see code, the chat reads it from GitHub and shows it.** It
+  passed repository paths to `read_entry_full`, which opens CV records only,
+  and then described the code it had failed to read. That tool now says so
+  and names the file tool to use instead, and GitHub's instructions name its
+  tools by the names the model sees. With the file open, it still described
+  the code or offered to show it; it now quotes the relevant lines in a
+  fenced block with a link. Measured on the live model, five replies of five
+  quote real code, from none of three.
+
+### Added
+
+- **A server can append a note to a tool's results**, under `result_notes`
+  in `backend/tool-servers.json`. GitHub's file reads carry one asking for
+  the code to be quoted, not described. A rule in the system prompt alone
+  took quoting from none of five replies to two; the same words next to the
+  file, read at the moment of answering, took it to five. The note goes after
+  trimming, so it is never cut, and never on an error.
+
 ## [0.17.0] - 2026-12-19
 
 ### Added
