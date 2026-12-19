@@ -66,6 +66,13 @@ class ToolRouter:
     def __init__(self) -> None:
         self._routes: dict[str, _Route] = {}
         self._started: list[ToolServer] = []
+        # Optional servers that could not be reached at startup, tried again in
+        # the background until each is in.
+        self._waiting: list[ToolServer] = []
+        self._retrying: asyncio.Task[None] | None = None
+        # Goes up whenever the list of tools changes, so whoever caches it —
+        # the schemas sent to the model — knows to build it again.
+        self.revision = 0
 
     async def start(self, servers: Sequence[ToolServer]) -> None:
         """
@@ -74,8 +81,9 @@ class ToolRouter:
         At once, because startup should wait for the slowest server rather
         than the sum of them. A required server that fails, for any reason,
         stops startup and closes whatever else had connected. Any other is
-        logged and left out, so a remote outage costs the chat a capability,
-        not its life.
+        logged, left out, and tried again in the background every
+        `retry_seconds`: a server that blinked during a deploy comes back on its
+        own, as one that drops a minute later already does.
 
         Routes are admitted in the order the servers were given, so the list
         the model sees does not depend on which server answered first.
@@ -85,18 +93,29 @@ class ToolRouter:
             for server, outcome in zip(servers, outcomes):
                 if isinstance(outcome, BaseException):
                     self._leave_out(server, outcome)
+                    self._waiting.append(server)
                 else:
                     await self._admit(server, outcome)
         except BaseException:
             await asyncio.gather(*(server.connection.close() for server in servers), return_exceptions=True)
             self._started.clear()
+            self._waiting.clear()
             self._routes.clear()
             raise
+        if self._waiting:
+            self._retrying = asyncio.create_task(self._retry_waiting(), name="tool-router:retry")
 
     async def close(self) -> None:
-        await asyncio.gather(*(server.connection.close() for server in self._started), return_exceptions=True)
+        if self._retrying is not None:
+            self._retrying.cancel()
+            await asyncio.gather(self._retrying, return_exceptions=True)
+            self._retrying = None
+        servers = [*self._started, *self._waiting]
+        await asyncio.gather(*(server.connection.close() for server in servers), return_exceptions=True)
         self._started.clear()
+        self._waiting.clear()
         self._routes.clear()
+        self.revision += 1
 
     def list_tools(self) -> list[ToolDescription]:
         return [route.description for route in self._routes.values()]
@@ -116,6 +135,7 @@ class ToolRouter:
         try:
             checked = policy.check(arguments, route.accepted)
             result = await route.server.connection.call(route.remote_name, checked)
+            return ToolOutcome(policy.trim(_flatten(result)), is_error=bool(result.is_error))
         except PolicyViolation as refusal:
             logger.info("Tool call refused by policy", extra={"tool": name})
             return ToolOutcome(f"Error: {refusal}", is_error=True)
@@ -132,16 +152,35 @@ class ToolRouter:
         except Exception:
             logger.exception("Tool failed", extra={"tool": name})
             return ToolOutcome(f"Tool '{name}' failed to execute.", is_error=True)
-        return ToolOutcome(policy.trim(_flatten(result)), is_error=bool(result.is_error))
 
     async def _learn_routes(self, server: ToolServer) -> list[_Route]:
-        """Connect one server and work out its routes, closing it again if that fails."""
+        """
+        Connect one server and work out its routes.
+
+        On failure its session is ended but the connection is not closed, so a
+        server left out can be tried again.
+        """
         try:
             await server.connection.open()
             return _routes_for(server, await server.connection.list_tools())
         except BaseException:
-            await server.connection.close(grace_seconds=0)
+            await server.connection.end_session(grace_seconds=0)
             raise
+
+    async def _retry_waiting(self) -> None:
+        """Try the servers left out at startup again until each is in, or closed."""
+        while self._waiting:
+            await asyncio.sleep(min(server.connection.settings.retry_seconds for server in self._waiting))
+            for server in list(self._waiting):
+                try:
+                    routes = await self._learn_routes(server)
+                except Exception as exc:
+                    logger.info(
+                        "Tool server still unavailable", extra={"server": server.connection.name, "error": repr(exc)}
+                    )
+                    continue
+                self._waiting.remove(server)
+                await self._admit(server, routes)
 
     def _leave_out(self, server: ToolServer, failure: BaseException) -> None:
         if server.required:
@@ -157,6 +196,7 @@ class ToolRouter:
             return
         self._started.append(server)
         self._routes.update((route.description.name, route) for route in routes)
+        self.revision += 1
         logger.info(
             "Tool server connected",
             extra={"server": server.connection.name, "tools": self.names_from(server)},

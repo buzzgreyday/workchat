@@ -9,15 +9,16 @@ import asyncio
 from contextlib import AsyncExitStack
 from typing import Any
 
+import httpx2
 import mcp_types
 import pytest
 from mcp import Client
 from mcp.server import Server, ServerRequestContext
 from mcp.shared.exceptions import MCPError
 
-from app.services.tools import connection as connection_module
 from app.services.tools.assembly import cv_tool_server
 from app.services.tools.connection import (
+    ConnectionSettings,
     InProcessConnection,
     StreamableHttpConnection,
     ToolServerConnection,
@@ -77,14 +78,29 @@ class HangingConnection(ToolServerConnection):
 class RefusesToListConnection(InProcessConnection):
     """Connects, then answers tools/list with a JSON-RPC error."""
 
-    closed = False
+    sessions_ended = 0
 
     async def list_tools(self) -> list[mcp_types.Tool]:
         raise MCPError(code=-32000, message="rate limited")
 
-    async def close(self, grace_seconds: float = 5.0) -> None:
-        self.closed = True
-        await super().close(grace_seconds)
+    async def end_session(self, grace_seconds: float = 5.0) -> None:
+        self.sessions_ended += 1
+        await super().end_session(grace_seconds)
+
+
+class ComesBackLater(InProcessConnection):
+    """Unreachable for its first `down_for` attempts, then an ordinary server."""
+
+    def __init__(self, server, down_for: int) -> None:
+        super().__init__(server, ConnectionSettings(retry_seconds=0.05))
+        self.down_for = down_for
+        self.attempts = 0
+
+    async def _connect(self, stack: AsyncExitStack) -> Client:
+        self.attempts += 1
+        if self.attempts <= self.down_for:
+            raise ConnectionRefusedError("not yet")
+        return await super()._connect(stack)
 
 
 class DiesAfterFirstConnection(InProcessConnection):
@@ -228,24 +244,69 @@ async def test_a_required_server_whose_names_are_taken_stops_startup(echo):
     assert router.list_tools() == []
 
 
-async def test_a_remote_whose_tool_list_fails_is_left_out_and_closed(corpus):
+async def test_a_remote_whose_tool_list_fails_is_left_out_and_its_session_ended(corpus):
     """It connected, then answered tools/list with an error — a rate limit, say."""
     refusing = RefusesToListConnection(EchoServer().server)
     router = ToolRouter()
     await router.start([cv_tool_server(corpus), echo_server(EchoServer(), connection=refusing)])
     try:
         assert [tool.name for tool in router.list_tools()] == ["search_entry_index", "read_entry_full"]
-        assert refusing.closed
+        assert refusing.sessions_ended == 1
     finally:
         await router.close()
 
 
-async def test_a_handshake_that_hangs_gives_up_on_time(monkeypatch, corpus):
+async def test_a_server_left_out_at_startup_is_let_in_when_it_comes_back(corpus):
+    """A blip during a deploy should cost a minute of GitHub, not GitHub until the next restart."""
+    late = ComesBackLater(EchoServer().server, down_for=2)
+    router = ToolRouter()
+    await router.start([cv_tool_server(corpus), echo_server(EchoServer(), connection=late)])
+    try:
+        revision = router.revision
+        assert router.describe("echo_get_file_contents") is None
+        async with asyncio.timeout(2):
+            while router.describe("echo_get_file_contents") is None:
+                await asyncio.sleep(0.02)
+        assert late.attempts == 3
+        assert router.revision > revision
+    finally:
+        await router.close()
+
+
+async def test_the_model_is_offered_a_server_that_came_back(corpus):
+    from app.services.chat.model_tools import ModelTools
+
+    late = ComesBackLater(EchoServer().server, down_for=1)
+    router = ToolRouter()
+    await router.start([cv_tool_server(corpus), echo_server(EchoServer(), connection=late)])
+    try:
+        tools = ModelTools(router)
+        assert "echo_get_file_contents" not in [s["function"]["name"] for s in tools.schemas()]
+        async with asyncio.timeout(2):
+            while router.describe("echo_get_file_contents") is None:
+                await asyncio.sleep(0.02)
+        assert "echo_get_file_contents" in [s["function"]["name"] for s in tools.schemas()]
+    finally:
+        await router.close()
+
+
+async def test_closing_stops_the_retries(corpus):
+    never = ComesBackLater(EchoServer().server, down_for=10_000)
+    router = ToolRouter()
+    await router.start([cv_tool_server(corpus), echo_server(EchoServer(), connection=never)])
+    await asyncio.sleep(0.15)
+    await router.close()
+    attempts = never.attempts
+    await asyncio.sleep(0.15)
+    assert never.attempts == attempts
+
+
+async def test_a_handshake_that_hangs_gives_up_on_time(corpus):
     """Closing must cancel a session still inside its handshake, not wait on it."""
-    monkeypatch.setattr(connection_module, "CONNECT_TIMEOUT_SECONDS", 0.2)
+    hanging = HangingConnection("slow", ConnectionSettings(connect_timeout_seconds=0.2))
     router = ToolRouter()
     async with asyncio.timeout(2):
-        await router.start([cv_tool_server(corpus), echo_server(EchoServer(), connection=HangingConnection("slow"))])
+        await router.start([cv_tool_server(corpus), echo_server(EchoServer(), connection=hanging)])
     try:
         assert router.describe("echo_get_file_contents") is None
     finally:
@@ -299,6 +360,11 @@ def test_only_a_broken_connection_counts_as_one():
     assert is_broken_connection(ConnectionClosedError(code=-1, message="closed"))
     assert is_broken_connection(ExceptionGroup("wrapped", [ConnectionRefusedError()]))
     assert not is_broken_connection(ValueError("bad reply"))
+    # One slow answer is one call's failure; ending the shared session for it
+    # would cancel every other hirer's call on it.
+    assert not is_broken_connection(TimeoutError())
+    assert not is_broken_connection(httpx2.ReadTimeout("slow"))
+    assert is_broken_connection(httpx2.ConnectError("refused"))
     assert not is_broken_connection(MCPError(code=-32000, message="rate limited"))
 
 
@@ -322,3 +388,26 @@ async def test_a_call_after_shutdown_does_not_reopen_the_server(echo):
     with pytest.raises(ToolServerUnavailable, match="closed"):
         await connection.open()
     assert connection.attempts == 1
+
+
+
+class SlowServer(EchoServer):
+    """Answers, eventually."""
+
+    async def call_tool(self, ctx, params):
+        await asyncio.sleep(5)
+        return await super().call_tool(ctx, params)
+
+
+async def test_an_in_process_call_is_held_to_the_call_timeout():
+    """The limit is the hirer's patience, and that does not depend on where the server runs."""
+    slow = SlowServer()
+    connection = InProcessConnection(slow.server, ConnectionSettings(call_timeout_seconds=0.2))
+    router = ToolRouter()
+    await router.start([echo_server(slow, connection=connection)])
+    try:
+        async with asyncio.timeout(2):
+            outcome = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
+        assert outcome.is_error
+    finally:
+        await router.close()

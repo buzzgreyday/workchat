@@ -271,3 +271,19 @@ async def test_the_committed_file_keeps_paths_inside_the_owner_s_repositories():
             github.policy.check(arguments, takes)
     (stats,) = loaded.in_process
     assert stats.policy.max_result_chars == 20000
+
+
+
+async def test_a_server_s_connection_patience_is_configured(tmp_path):
+    entry = {**GITHUB, "connection": {"call_timeout_seconds": 12, "retry_seconds": "45"}}
+    (server,) = (await load(tmp_path, remote(entry), {"GITHUB_MCP_TOKEN": "t"})).remote
+    assert server.connection.call_timeout_seconds == 12
+    assert server.connection.retry_seconds == 45
+    assert server.connection.connect_timeout_seconds == 15  # the default, untouched
+
+
+@pytest.mark.parametrize("connection", [{"call_timeout_seconds": 0}, {"retry_seconds": "soon"}, {"timeout": 5}])
+async def test_connection_settings_that_cannot_work_stop_startup(tmp_path, connection):
+    entry = {**STATS, "connection": connection}
+    with pytest.raises(ToolServerConfigError, match="connection"):
+        await load(tmp_path, in_process(entry), BOTH_SET)

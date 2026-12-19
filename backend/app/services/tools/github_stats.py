@@ -17,12 +17,16 @@ each total is the sum of the per-repository figures for public repositories,
 and a token with wider access than intended still discloses nothing private.
 
 **The owner is fixed at build time.** No tool takes an owner, and the one
-argument that names a repository must be a plain name among the owner's own
-repositories — checked against the list, not just the spelling, because a path
-built from `x/../../someone-else/project` resolves to someone else's.
+argument that names a repository is only ever looked up in the owner's own list
+— never put into a request — so `x/../../someone-else/project`, or someone
+else's name, has nothing to resolve to.
+
+**One request per hundred repositories.** Languages come from one GraphQL query
+per page of repositories rather than a REST request per repository, and the
+answer is cached and shared by the all-repositories and one-repository forms.
 
 Everything that is a choice rather than a fact — the owner, the token, the API
-address, how long results are cached, how many requests run at once — comes in
+addresses, how long and how much is cached, the request timeout — comes in
 through `GitHubStatsSettings` from `tool-servers.json`.
 """
 
@@ -42,6 +46,7 @@ import mcp_types
 from mcp.server import Server, ServerRequestContext
 
 from app.common.logging.logging import logger
+from app.common.parsing import parse_float, parse_int
 
 SERVER_NAME = "github_stats"
 REPOSITORIES_TOOL = "repositories"
@@ -54,6 +59,24 @@ MAX_REPOSITORIES = 100
 # What a repository name may be on GitHub. Anything else — a slash, a dot
 # segment, a query string — is not a name and is refused before a path is built.
 _REPOSITORY_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
+
+# What `_year_argument` makes of a year that is not one.
+_NOT_A_YEAR = "not a year"
+
+_LANGUAGES_QUERY = """
+query($login: String!, $after: String) {
+  user(login: $login) {
+    repositories(first: 100, after: $after, ownerAffiliations: OWNER, privacy: PUBLIC) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        name
+        isFork
+        languages(first: 100) { edges { size node { name } } }
+      }
+    }
+  }
+}
+"""
 
 _CONTRIBUTION_KINDS = {
     "commits": "commitContributionsByRepository",
@@ -94,6 +117,13 @@ query($login: String!, $from: DateTime!, $to: DateTime!) {
 """ % {"max": MAX_REPOSITORIES}
 
 
+@dataclass(frozen=True, slots=True)
+class _RepositoryLanguages:
+    name: str
+    is_fork: bool
+    languages: Mapping[str, int]
+
+
 class GitHubError(Exception):
     """GitHub refused or failed a request. The message is fit for the model."""
 
@@ -105,9 +135,11 @@ class GitHubStatsSettings:
     owner: str
     token: str
     api_url: str = "https://api.github.com"
+    # Its own option rather than derived from api_url: on GitHub Enterprise
+    # REST is at /api/v3 and GraphQL at /api/graphql, a sibling, not a child.
+    graphql_url: str = "https://api.github.com/graphql"
     cache_seconds: int = 60 * 60
     cache_entries: int = 64
-    concurrent_requests: int = 5
     request_timeout_seconds: float = 15.0
 
     @classmethod
@@ -134,13 +166,13 @@ class GitHubStatsSettings:
         for name, value in options.items():
             if name in settings or _unresolved(value):
                 settings.setdefault(name, value)
-            elif name in ("cache_seconds", "cache_entries", "concurrent_requests"):
-                settings[name] = _positive_int(name, value)
+            elif name in ("cache_seconds", "cache_entries"):
+                settings[name] = parse_int(name, value, minimum=1)
             elif name == "request_timeout_seconds":
-                settings[name] = _positive_number(name, value)
-            elif name == "api_url":
+                settings[name] = parse_float(name, value, above=0)
+            elif name in ("api_url", "graphql_url"):
                 if not isinstance(value, str) or not value.startswith("https://"):
-                    raise ValueError("'api_url' must be an https:// address")
+                    raise ValueError(f"'{name}' must be an https:// address")
                 settings[name] = value.rstrip("/")
         return cls(**settings)
 
@@ -158,6 +190,8 @@ class GitHubStatsServer:
         # the one fetch rather than each paginating it again.
         self._repositories_cache = _TtlCache(settings.cache_seconds, 1)
         self._repositories_lock = asyncio.Lock()
+        self._languages_cache = _TtlCache(settings.cache_seconds, 1)
+        self._languages_lock = asyncio.Lock()
         self.server: Server[Any] = Server(
             SERVER_NAME,
             lifespan=self._lifespan,
@@ -267,16 +301,15 @@ class GitHubStatsServer:
         }
 
     async def _languages(self, repo: str) -> dict[str, Any]:
-        own = await self._own_repositories()
+        by_repository = await self._languages_by_repository()
         if repo:
-            names = [self._own_repository_name(repo, own)]
+            chosen = [self._own_repository(repo, by_repository)]
         else:
-            names = [r["name"] for r in own if not r["fork"]]
-        limit = asyncio.Semaphore(self._settings.concurrent_requests)
-        breakdowns = await asyncio.gather(*(self._repository_languages(name, limit) for name in names))
+            chosen = [entry for entry in by_repository.values() if not entry.is_fork]
+        names = [entry.name for entry in chosen]
         totals: Counter[str] = Counter()
-        for breakdown in breakdowns:
-            totals.update(breakdown)
+        for entry in chosen:
+            totals.update(entry.languages)
         all_bytes = sum(totals.values())
         return {
             "owner": self._settings.owner,
@@ -340,32 +373,61 @@ class GitHubStatsServer:
                 return repos
             page += 1
 
-    def _own_repository_name(self, repo: str, own: list[dict[str, Any]]) -> str:
+    def _own_repository(self, repo: str, by_repository: Mapping[str, "_RepositoryLanguages"]) -> "_RepositoryLanguages":
         """
-        `repo` as one of the owner's repositories, or a refusal.
+        `repo` as one of the owner's public repositories, or a refusal.
 
-        The spelling is checked first, so nothing that is not a name reaches a
-        path; then membership, so a name that is valid but someone else's — or
-        nobody's — is refused rather than looked up under the owner.
+        Looked up in the owner's own list, never put into a request: a name
+        that is someone else's — or nobody's, or not a name — has nothing to
+        resolve to.
         """
         if not _REPOSITORY_NAME.match(repo) or repo in {".", ".."}:
             raise GitHubError(f"'{repo}' is not a repository name")
-        for candidate in own:
-            if candidate["name"].lower() == repo.lower():
-                return str(candidate["name"])
-        raise GitHubError(f"{self._settings.owner} has no public repository called '{repo}'")
+        entry = by_repository.get(repo.lower())
+        if entry is None:
+            raise GitHubError(f"{self._settings.owner} has no public repository called '{repo}'")
+        return entry
 
-    async def _repository_languages(self, name: str, limit: asyncio.Semaphore) -> dict[str, int]:
-        async with limit:
-            languages: dict[str, int] = await self._get(f"/repos/{self._settings.owner}/{name}/languages")
-            return languages
+    async def _languages_by_repository(self) -> dict[str, "_RepositoryLanguages"]:
+        """
+        Every public repository's languages, by lower-cased name: one GraphQL
+        request per hundred repositories, where REST needs one per repository.
+
+        Cached and shared like the repository list, so the breakdown for all
+        repositories and for one are answered from the same fetch.
+        """
+        async with self._languages_lock:
+            cached: dict[str, _RepositoryLanguages] | None = self._languages_cache.get("languages")
+            if cached is None:
+                cached = await self._fetch_languages_by_repository()
+                self._languages_cache.put("languages", cached)
+            return cached
+
+    async def _fetch_languages_by_repository(self) -> dict[str, "_RepositoryLanguages"]:
+        found: dict[str, _RepositoryLanguages] = {}
+        after: str | None = None
+        while True:
+            data = await self._graphql(_LANGUAGES_QUERY, {"login": self._settings.owner, "after": after})
+            user = data.get("user")
+            if not user:
+                raise GitHubError(f"GitHub has no user '{self._settings.owner}'")
+            repositories = user["repositories"]
+            for node in repositories["nodes"]:
+                languages = {edge["node"]["name"]: edge["size"] for edge in node["languages"]["edges"]}
+                found[node["name"].lower()] = _RepositoryLanguages(node["name"], node["isFork"], languages)
+            if not repositories["pageInfo"]["hasNextPage"]:
+                return found
+            after = repositories["pageInfo"]["endCursor"]
 
     async def _get(self, path: str, params: Mapping[str, Any] | None = None) -> Any:
         response = await self._request("GET", path, params=params)
         return response.json()
 
     async def _graphql(self, query: str, variables: Mapping[str, Any]) -> dict[str, Any]:
-        body = (await self._request("POST", "/graphql", json={"query": query, "variables": variables})).json()
+        response = await self._request(
+            "POST", self._settings.graphql_url, json={"query": query, "variables": variables}
+        )
+        body = response.json()
         if body.get("errors"):
             logger.warning("GitHub GraphQL errors", extra={"errors": body["errors"]})
             raise GitHubError(f"GitHub could not answer: {body['errors'][0].get('message', 'unknown error')}")
@@ -513,7 +575,7 @@ def _question(tool: str, arguments: Mapping[str, Any]) -> tuple[Any, ...] | None
     if tool == LANGUAGES_TOOL:
         return (tool, str(arguments.get("repo") or "").strip().lower())
     if tool == CONTRIBUTIONS_TOOL:
-        return (tool, arguments.get("year"))
+        return (tool, _year_argument(arguments.get("year")))
     return None
 
 
@@ -522,23 +584,20 @@ def _unresolved(value: Any) -> bool:
     return isinstance(value, str) and "${" in value
 
 
-def _positive_int(name: str, value: Any) -> int:
-    if isinstance(value, str) and value.isdigit():
-        value = int(value)
-    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
-        raise ValueError(f"'{name}' is a positive whole number")
-    return value
-
-
-def _positive_number(name: str, value: Any) -> float:
-    if isinstance(value, str):
-        try:
-            value = float(value)
-        except ValueError:
-            raise ValueError(f"'{name}' is a positive number")
-    if not isinstance(value, int | float) or isinstance(value, bool) or value <= 0:
-        raise ValueError(f"'{name}' is a positive number")
-    return float(value)
+def _year_argument(value: Any) -> int | str | None:
+    """
+    The `year` a call asked for: a number, None for the last twelve months, or
+    the marker `_NOT_A_YEAR` for anything else — kept hashable for the cache,
+    and refused, with a reason, by `_year_window`. Models send "2025" as often
+    as 2025.
+    """
+    if value is None:
+        return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return _NOT_A_YEAR
 
 
 def _text(text: str, *, is_error: bool = False) -> mcp_types.CallToolResult:

@@ -45,16 +45,21 @@ class ModelTools:
     """What the model may call, and what it gets back."""
 
     def __init__(self, provider: ToolProvider) -> None:
-        """
-        Over a provider whose tools are already known — the router has started.
-
-        The schemas are built here, once: they go with every model call of
-        every turn, and the tools behind them do not change until restart.
-        """
         self._provider = provider
-        self._schemas = [_as_function(tool) for tool in provider.list_tools()]
+        self._schemas: list[ChatCompletionFunctionToolParam] = []
+        self._schemas_revision: int | None = None
 
     def schemas(self) -> list[ChatCompletionFunctionToolParam]:
+        """
+        The tools as the model is offered them, built once per change.
+
+        They go with every model call of every turn, and the list only
+        changes when a server comes or goes — which the provider's revision
+        says — so they are rebuilt then and not otherwise.
+        """
+        if self._schemas_revision != self._provider.revision:
+            self._schemas = [_as_function(tool) for tool in self._provider.list_tools()]
+            self._schemas_revision = self._provider.revision
         return self._schemas
 
     def progress_code(self, name: str) -> str:
@@ -80,7 +85,14 @@ class ModelTools:
         if not isinstance(parsed, dict):
             return f"Error: the arguments for '{name}' must be a JSON object."
 
-        outcome = await self._provider.call_tool(name, parsed)
+        try:
+            outcome = await self._provider.call_tool(name, parsed)
+        except Exception:
+            # The router never raises, but this is the promise the turn loop
+            # relies on, and a provider is anything with three methods. One
+            # call failing must not take the round's finished calls with it.
+            logger.exception("Tool provider raised", extra={"tool": name})
+            return f"Tool '{name}' failed to execute."
         return outcome.text
 
 

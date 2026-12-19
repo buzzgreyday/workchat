@@ -36,6 +36,7 @@ from app.services.chat.events import (
     TurnEvent,
     TurnFinished,
 )
+from app.services.chat.budget import fit_tool_results
 from app.services.chat.prompt import strip_system
 from app.services.chat.model_tools import ModelTools, ToolCall, ToolCallFunction
 
@@ -69,6 +70,7 @@ async def run_turn(
     *,
     model: ChatModel,
     max_rounds: int = MAX_TOOL_ROUNDS,
+    tool_results_budget: int | None = None,
 ) -> AsyncIterator[TurnEvent]:
     """
     Yields the reply as it is written, then one TurnFinished.
@@ -76,10 +78,19 @@ async def run_turn(
     `messages` is mutated as the turn proceeds — tool calls and their results
     have to be in the list the next round sends — and handed back on the
     terminal event with the system prompt stripped.
+
+    Before every model call, the tool results the model has already read — in
+    earlier turns, and in this turn's earlier rounds — are fitted to
+    `tool_results_budget` (services/chat/budget.py). The ones it has not read
+    yet, from the round just run, always go in whole: they are what the call
+    is for. None leaves every result as it is.
     """
     reply = ""
+    # Everything before this index the model has already been sent.
+    read_until = len(messages)
 
     for _ in range(max_rounds):
+        _fit_read_results(messages, read_until, tool_results_budget)
         round_ = _Round()
         async for event in round_.run(client, tools, model, messages):
             yield event
@@ -91,6 +102,7 @@ async def run_turn(
 
         calls = _assemble(round_.pending)
         messages.append(_assistant_tool_call_message(round_.content, calls))
+        read_until = len(messages)
         async for event in _run_tools(tools, calls, messages):
             yield event
     else:
@@ -100,6 +112,7 @@ async def run_turn(
         # with tools switched off turns the cap into a thinner answer built
         # from what was already fetched.
         logger.warning("Tool-call rounds exhausted without a final reply", extra={"max_rounds": max_rounds})
+        _fit_read_results(messages, read_until, tool_results_budget)
         round_ = _Round()
         async for event in round_.run(client, tools, model, messages, tool_choice="none"):
             yield event
@@ -246,6 +259,14 @@ async def _run_tools(
             "content": task.result(),
         }
         messages.append(tool_message)
+
+
+def _fit_read_results(messages: list[ChatCompletionMessageParam], read_until: int, budget: int | None) -> None:
+    """Fit the tool results before `read_until` — the ones already read — to `budget`, in place."""
+    if budget is None:
+        return
+    read = cast(list[dict[str, Any]], messages[:read_until])
+    messages[:read_until] = cast(list[ChatCompletionMessageParam], fit_tool_results(read, budget))
 
 
 def _first_still_running(calls: Sequence[ToolCall], tasks: Sequence[asyncio.Future[str]]) -> ToolCall | None:

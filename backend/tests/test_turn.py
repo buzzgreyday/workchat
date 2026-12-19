@@ -275,3 +275,61 @@ async def test_the_progress_line_moves_to_what_the_round_still_waits_on():
     assert started == [("search_entry_index", "knowledge_lookup"), ("github_get_file_contents", "code_lookup")]
     invoked = [e.name for e in events if isinstance(e, ToolInvoked)]
     assert invoked == ["search_entry_index", "github_get_file_contents"]
+
+
+class RaisingProvider:
+    """A provider that breaks the never-raises promise."""
+
+    revision = 0
+
+    def list_tools(self):
+        return []
+
+    def describe(self, name):
+        return None
+
+    async def call_tool(self, name, arguments):
+        raise RuntimeError("boom")
+
+
+async def test_a_provider_that_raises_costs_one_call_not_the_turn():
+    from app.services.chat.model_tools import ModelTools
+
+    assert await ModelTools(RaisingProvider()).run("anything", "{}") == "Tool 'anything' failed to execute."
+
+
+class BigResultTools(FakeTools):
+    """Every call returns a large result, so a turn crosses its budget."""
+
+    async def run(self, name: str, arguments: str) -> str:
+        self.calls.append((name, arguments))
+        return "x" * 1000
+
+
+class RecordingModel:
+    """Stands in for `chat.completions.create`: notes what each call was sent, then answers in turn."""
+
+    def __init__(self, *responses) -> None:
+        self.responses = list(responses)
+        self.sent: list[list[dict]] = []
+
+    async def __call__(self, **kwargs):
+        self.sent.append([dict(message) for message in kwargs["messages"]])
+        return self.responses.pop(0)
+
+
+async def test_results_already_read_in_this_turn_are_fitted_to_the_budget():
+    """One question reading big results round after round must not grow without bound."""
+    model = RecordingModel(wants_tools(), wants_tools(), stream_of("answered"))
+    client = MagicMock()
+    client.chat.completions.create = model
+
+    await collect(run_turn(client, BigResultTools(), [], USAGE, model=MODEL, tool_results_budget=500))
+
+    first_result, second_result = 1, 3  # [call, result, call, result] in the third call
+    # The second call had not read the first round yet, so it went in whole.
+    assert model.sent[1][first_result]["content"] == "x" * 1000
+    # By the third call it had been read, and on its own it is over budget.
+    assert model.sent[2][first_result]["content"].startswith("[An earlier result of")
+    # The round just run has not been read yet: it goes in whole.
+    assert model.sent[2][second_result]["content"] == "x" * 1000

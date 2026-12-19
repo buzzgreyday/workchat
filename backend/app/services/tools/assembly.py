@@ -35,7 +35,9 @@ def cv_tool_server(search: CVSearch) -> ToolServer:
 def in_process_tool_server(config: InProcessServerConfig) -> ToolServer:
     """An optional server from this process, prefixed with its name."""
     return ToolServer(
-        connection=InProcessConnection(IN_PROCESS_SERVERS[config.name].server_from(config.options)),
+        connection=InProcessConnection(
+            IN_PROCESS_SERVERS[config.name].server_from(config.options), config.connection
+        ),
         policy=config.policy,
         progress_code=config.progress_code,
         instructions=config.instructions,
@@ -46,7 +48,7 @@ def in_process_tool_server(config: InProcessServerConfig) -> ToolServer:
 def remote_tool_server(config: RemoteServerConfig) -> ToolServer:
     """A server from the tool-server file, prefixed with its name."""
     return ToolServer(
-        connection=StreamableHttpConnection(config.name, config.url, dict(config.headers)),
+        connection=StreamableHttpConnection(config.name, config.url, dict(config.headers), config.connection),
         policy=config.policy,
         progress_code=config.progress_code,
         instructions=config.instructions,

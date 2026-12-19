@@ -97,13 +97,16 @@ Everything an eval would notice is still an orderly sequence: the calls a model
 asks for in one round run at once, and their results go back in the order it
 asked for them.
 
-Earlier turns' tool results go back to the model within a budget
-(`HISTORY_TOOL_RESULTS_BUDGET`, 40 000 characters by default,
-`services/chat/budget.py`). Over it, the oldest are replaced with a line naming
-the tool, while every question, reply and call is kept. Each result is resent
-on every later call of every later turn, so without a bound a code-heavy
-conversation grows until the model refuses the request. Dropping whole old
-turns instead would have lost the replies, and "as you said earlier" with them.
+Tool results the model has already read go back to it within a budget
+(`TOOL_RESULTS_BUDGET`, 40 000 characters by default, `services/chat/budget.py`),
+applied by the turn loop before every model call. "Already read" covers earlier
+turns and this turn's earlier rounds alike: one question that reads three files
+a round for five rounds is the same problem as a long conversation. Over the
+budget, the oldest are replaced with a line naming the tool, while every
+question, reply and call is kept — and so is the round just run, whatever its
+size, because the model has not read it yet and it is what the call is for.
+Dropping whole old turns instead would have lost the replies, and "as you said
+earlier" with them.
 
 ### Where the tools come from
 
@@ -154,10 +157,12 @@ contributions — cached for an hour by default. It reports public work only, an
 builds every total from public parts: GraphQL's headline totals count whatever
 the token can see, private repositories included if it can see them, so each
 figure is summed from the per-repository lists with private ones dropped. The
-one argument that names a repository must be one of the owner's, checked
-against the list: a name like `x/../../someone-else/project` would otherwise
-resolve to someone else's. Its API address, cache time, concurrency and timeout
-are options in the file, with the defaults written out.
+one argument that names a repository is only looked up in the owner's own list,
+never put into a request, so `x/../../someone-else/project` has nothing to
+resolve to. Languages come from one GraphQL query per hundred repositories
+rather than a REST request each. Its REST and GraphQL addresses (separate, as
+GitHub Enterprise needs), cache time and size and request timeout are options
+in the file, with the defaults written out.
 
 The CV server runs in-process over the SDK's in-memory transport. The index is
 built at startup and lives here; a separate container would add a network hop
@@ -168,10 +173,16 @@ it toward reading an entry rather than answering from a summary — is the
 server's, in `app/services/tools/cv_entries.py`.
 
 Servers connect at once, so startup waits for the slowest rather than the sum.
-A remote server that fails to connect or to list its tools is left out and
-logged; the CV server failing stops startup, as an empty corpus does. A call
-whose connection broke is retried once on a fresh session, and a server whose
-reconnect fails is left alone for half a minute, so a GitHub outage costs a
+An optional server that fails to connect or to list its tools is left out,
+logged, and tried again in the background every `retry_seconds`; when it
+answers, its tools join the list, and the schemas the model is sent are rebuilt
+because the router's revision moved. The CV server failing stops startup, as an
+empty corpus does. Each server's patience — handshake timeout, call timeout,
+retry interval — is its `connection` block in the file, and the call timeout
+holds in-process as much as over the network. A call whose connection broke is
+retried once on a fresh session; a timeout or a server's error is that call's
+failure, not the connection's, and does not end a session other hirers' calls
+share. A server whose reconnect fails is left alone for `retry_seconds`, so a GitHub outage costs a
 hirer one failed lookup rather than a timeout per tool. A tool whose arguments
 the policy cannot see — a search whose query is not called `query` — is not
 offered at all, and a server's instructions ride on one of its tools rather

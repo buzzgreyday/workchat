@@ -48,7 +48,15 @@ class ToolOutcome:
 
 
 class ToolProvider(Protocol):
-    """Anything that can list tools and run one by name."""
+    """
+    Anything that can list tools and run one by name.
+
+    `revision` changes whenever the list of tools does — a server that was
+    unreachable at startup coming back — so a caller caching the list can tell
+    when to build it again.
+    """
+
+    revision: int
 
     def list_tools(self) -> list[ToolDescription]: ...
 

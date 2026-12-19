@@ -126,14 +126,14 @@ def test_a_misspelt_reasoning_effort_stops_the_start():
 
 
 def test_the_history_tool_budget_has_a_default_and_can_be_set():
-    with _env(HISTORY_TOOL_RESULTS_BUDGET=None) as settings:
-        assert settings.history_tool_results_budget_chars == 40_000
-    with _env(HISTORY_TOOL_RESULTS_BUDGET="0") as settings:
-        assert settings.history_tool_results_budget_chars == 0
+    with _env(TOOL_RESULTS_BUDGET=None) as settings:
+        assert settings.tool_results_budget_chars == 40_000
+    with _env(TOOL_RESULTS_BUDGET="0") as settings:
+        assert settings.tool_results_budget_chars == 0
 
 
 @pytest.mark.parametrize("value", ["-1", "lots", "1.5"])
 def test_a_history_tool_budget_that_is_not_a_count_stops_startup(value):
-    with pytest.raises(ValueError, match="HISTORY_TOOL_RESULTS_BUDGET"):
-        with _env(HISTORY_TOOL_RESULTS_BUDGET=value):
+    with pytest.raises(ValueError, match="TOOL_RESULTS_BUDGET"):
+        with _env(TOOL_RESULTS_BUDGET=value):
             pass

@@ -19,7 +19,7 @@ not validate, is the server being up and saying something this call could not
 use: tearing the session down would cancel every other hirer's call on it, and
 asking again would get the same answer.
 
-A reconnect that fails marks the server down for `RETRY_AFTER_SECONDS`. Calls in
+A reconnect that fails marks the server down for `retry_seconds`. Calls in
 that window fail at once rather than each waiting out a connect timeout of its
 own, which is what a hirer would otherwise sit through, once per tool, while
 GitHub is down.
@@ -29,6 +29,7 @@ import asyncio
 import time
 from abc import ABC, abstractmethod
 from contextlib import AsyncExitStack
+from dataclasses import dataclass
 from typing import Any
 
 import anyio
@@ -37,28 +38,49 @@ import mcp_types
 from mcp import Client, ConnectionClosedError
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Server
+
 from app.common.logging.logging import logger
 
-# How long a server has to answer the handshake before startup moves on.
-CONNECT_TIMEOUT_SECONDS = 15.0
-# How long one tool call may take. A hirer is watching a progress line while it
-# runs, and a remote server that hangs should cost them seconds, not minutes.
-CALL_TIMEOUT_SECONDS = 30.0
-# How long a server whose reconnect failed is left alone before the next try.
-RETRY_AFTER_SECONDS = 30.0
 # How long a session that was asked to stop gets to say goodbye — a DELETE to
-# end an HTTP session — before it is cancelled.
+# end an HTTP session — before it is cancelled. Shutdown's business, not a
+# server's, so not configured per server.
 CLOSE_GRACE_SECONDS = 5.0
 
-# What a broken connection looks like, as opposed to a server that answered.
+
+@dataclass(frozen=True, slots=True)
+class ConnectionSettings:
+    """
+    How patient to be with one server. Each can be set per server, under
+    `connection` in its `tool-servers.json` entry; these are the defaults.
+
+    `connect_timeout_seconds`: how long the handshake may take before the
+    server is left out. `call_timeout_seconds`: how long one tool call may take
+    — a hirer is watching a progress line while it runs, so it is seconds, and
+    it applies in-process as much as over the network. `retry_seconds`: how
+    long a server that could not be reached is left alone before it is tried
+    again, whether it dropped mid-life or was never there at startup.
+    """
+
+    connect_timeout_seconds: float = 15.0
+    call_timeout_seconds: float = 30.0
+    retry_seconds: float = 30.0
+
+# What a broken connection looks like, as opposed to a server that answered —
+# or one request that failed on its own. The session is shared by every hirer's
+# calls, so ending it costs all of them theirs; only these end it.
 _BROKEN_CONNECTION: tuple[type[BaseException], ...] = (
     ConnectionClosedError,
     anyio.ClosedResourceError,
     anyio.BrokenResourceError,
     anyio.EndOfStream,
-    httpx2.TransportError,
-    OSError,
+    httpx2.ConnectError,
+    httpx2.RemoteProtocolError,
+    ConnectionError,
 )
+# A slow answer is one call's failure, never the connection's: a timeout is a
+# ConnectionError's cousin by inheritance in some libraries, so it is ruled out
+# first.
+_ONE_CALL_FAILED: tuple[type[BaseException], ...] = (TimeoutError, httpx2.TimeoutException)
 
 
 class ToolServerUnavailable(Exception):
@@ -70,6 +92,8 @@ def is_broken_connection(exc: BaseException) -> bool:
     Whether `exc` says the connection broke, looking inside exception groups —
     the SDK's task groups wrap a transport's error in one.
     """
+    if isinstance(exc, _ONE_CALL_FAILED):
+        return False
     if isinstance(exc, (ToolServerUnavailable, *_BROKEN_CONNECTION)):
         return True
     if isinstance(exc, BaseExceptionGroup):
@@ -80,8 +104,9 @@ def is_broken_connection(exc: BaseException) -> bool:
 class ToolServerConnection(ABC):
     """A session with one server. Subclasses say how it is reached."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, settings: ConnectionSettings | None = None) -> None:
         self.name = name
+        self.settings = settings or ConnectionSettings()
         self._client: Client | None = None
         self._failure: BaseException | None = None
         self._ready = asyncio.Event()
@@ -105,11 +130,13 @@ class ToolServerConnection(ABC):
         self._ready, self._stop, self._failure = asyncio.Event(), asyncio.Event(), None
         self._task = asyncio.create_task(self._hold_session(), name=f"tool-server:{self.name}")
         try:
-            async with asyncio.timeout(CONNECT_TIMEOUT_SECONDS):
+            async with asyncio.timeout(self.settings.connect_timeout_seconds):
                 await self._ready.wait()
         except TimeoutError:
             await self.end_session(grace_seconds=0)
-            raise ToolServerUnavailable(f"{self.name} did not answer within {CONNECT_TIMEOUT_SECONDS:.0f}s")
+            raise ToolServerUnavailable(
+                f"{self.name} did not answer within {self.settings.connect_timeout_seconds:g}s"
+            )
         if self._client is None:
             raise ToolServerUnavailable(f"{self.name} could not be reached: {self._failure!r}")
 
@@ -174,7 +201,7 @@ class ToolServerConnection(ABC):
             try:
                 await self.open()
             except ToolServerUnavailable:
-                self._down_until = time.monotonic() + RETRY_AFTER_SECONDS
+                self._down_until = time.monotonic() + self.settings.retry_seconds
                 raise
 
     def _refuse_while_down(self) -> None:
@@ -203,19 +230,23 @@ class ToolServerConnection(ABC):
 class InProcessConnection(ToolServerConnection):
     """A server running in this process, reached without a network or a framing."""
 
-    def __init__(self, server: Server[Any]) -> None:
-        super().__init__(server.name)
+    def __init__(self, server: Server[Any], settings: ConnectionSettings | None = None) -> None:
+        super().__init__(server.name, settings)
         self._server = server
 
     async def _connect(self, stack: AsyncExitStack) -> Client:
-        return await stack.enter_async_context(Client(self._server, raise_exceptions=False))
+        return await stack.enter_async_context(
+            Client(self._server, raise_exceptions=False, read_timeout_seconds=self.settings.call_timeout_seconds)
+        )
 
 
 class StreamableHttpConnection(ToolServerConnection):
     """A remote server over MCP's streamable HTTP transport."""
 
-    def __init__(self, name: str, url: str, headers: dict[str, str]) -> None:
-        super().__init__(name)
+    def __init__(
+        self, name: str, url: str, headers: dict[str, str], settings: ConnectionSettings | None = None
+    ) -> None:
+        super().__init__(name, settings)
         self._url = url
         self._headers = headers
 
@@ -227,5 +258,5 @@ class StreamableHttpConnection(ToolServerConnection):
         )
         transport = streamable_http_client(self._url, http_client=http)
         return await stack.enter_async_context(
-            Client(transport, read_timeout_seconds=CALL_TIMEOUT_SECONDS)
+            Client(transport, read_timeout_seconds=self.settings.call_timeout_seconds)
         )

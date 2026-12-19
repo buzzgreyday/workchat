@@ -39,6 +39,8 @@ from typing import Any
 import aiofiles
 
 from app.common.logging.logging import logger
+from app.common.parsing import parse_float
+from app.services.tools.connection import ConnectionSettings
 from app.services.tools.in_process import IN_PROCESS_SERVERS
 from app.services.tools.policy import ToolPolicy
 from app.services.tools.provider import DEFAULT_PROGRESS_CODE, PROGRESS_CODES
@@ -46,8 +48,9 @@ from app.services.tools.provider import DEFAULT_PROGRESS_CODE, PROGRESS_CODES
 _ENV_REFERENCE = re.compile(r"\$\{([A-Z0-9_]+)\}")
 _SERVER_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _SECTIONS = {"remote", "in_process"}
-_SERVER_KEYS = {"transport", "url", "headers", "progress_code", "instructions", "policy"}
-_IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options", "policy"}
+_SERVER_KEYS = {"transport", "url", "headers", "progress_code", "instructions", "policy", "connection"}
+_IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options", "policy", "connection"}
+_CONNECTION_KEYS = {"connect_timeout_seconds", "call_timeout_seconds", "retry_seconds"}
 _POLICY_KEYS = {
     "allowed_tools",
     "allowed_arguments",
@@ -81,6 +84,7 @@ class RemoteServerConfig:
     policy: ToolPolicy = field(default_factory=ToolPolicy)
     progress_code: str = DEFAULT_PROGRESS_CODE
     instructions: str = ""
+    connection: ConnectionSettings = field(default_factory=ConnectionSettings)
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +96,7 @@ class InProcessServerConfig:
     policy: ToolPolicy = field(default_factory=ToolPolicy)
     progress_code: str = DEFAULT_PROGRESS_CODE
     instructions: str = ""
+    connection: ConnectionSettings = field(default_factory=ConnectionSettings)
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +193,7 @@ def _build_server(name: str, entry: Any) -> RemoteServerConfig:
         policy=_parse_policy(entry.get("policy", {}), where),
         progress_code=_progress_code(entry, where),
         instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
+        connection=_parse_connection(entry.get("connection", {}), where),
     )
 
 
@@ -215,7 +221,20 @@ def _build_in_process_server(name: str, entry: Any) -> InProcessServerConfig:
         policy=_parse_policy(entry.get("policy", {}), where),
         progress_code=_progress_code(entry, where),
         instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
+        connection=_parse_connection(entry.get("connection", {}), where),
     )
+
+
+def _parse_connection(raw: Any, where: str) -> ConnectionSettings:
+    """How patient to be with the server; anything left out keeps its default."""
+    connection = _require_mapping(raw, f"{where} connection")
+    _reject_unknown_keys(connection, _CONNECTION_KEYS, f"{where} connection")
+    try:
+        return ConnectionSettings(
+            **{name: parse_float(name, value, above=0) for name, value in connection.items()}
+        )
+    except ValueError as exc:
+        raise ToolServerConfigError(f"{where} connection: {exc}")
 
 
 def _progress_code(entry: Mapping[str, Any], where: str) -> str:

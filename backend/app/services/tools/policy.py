@@ -115,7 +115,11 @@ class ToolPolicy:
         for name, pattern in self.argument_patterns.items():
             if name in arguments and not pattern.fullmatch(str(arguments[name])):
                 raise PolicyViolation(f"'{arguments[name]}' is not a valid '{name}'.")
-        if self.search_owners and isinstance(arguments.get("query"), str):
+        if self.search_owners and "query" in arguments:
+            # Scoping reads text. Anything else — a list, a number — would go
+            # out unscoped for the server to make of it what it will.
+            if not isinstance(arguments["query"], str):
+                raise PolicyViolation("'query' must be text.")
             return {**arguments, "query": self._scope_query(arguments["query"])}
         return arguments
 

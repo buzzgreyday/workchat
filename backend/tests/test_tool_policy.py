@@ -183,3 +183,11 @@ def test_a_long_result_is_cut_and_says_so():
 
 def test_a_short_result_is_untouched():
     assert GITHUB.trim("short") == "short"
+
+
+
+@pytest.mark.parametrize("value", [["stars:>10000"], 42, {"q": "x"}, None])
+def test_a_query_that_is_not_text_is_refused(value):
+    """Scoping reads text; anything else would go out unscoped."""
+    with pytest.raises(PolicyViolation, match="must be text"):
+        GITHUB.check({"query": value}, TAKES_QUERY)

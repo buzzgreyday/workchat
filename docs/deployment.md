@@ -218,24 +218,29 @@ the statistics are counted inside the backend. Nothing new runs on the host.
 What it may read is in `backend/tool-servers.json`: which tools, and how long a
 result may be. The statistics are under `in_process.github_stats`; set its
 `enabled` to `false` to keep reading code but drop the statistics. Both share
-the one token. Its `options` also hold the API address (for GitHub
-Enterprise), how long results are cached, how many requests run at once, and
-the request timeout; a wrong value stops startup with the option named. Any string there may say `${VAR}` and is filled from the
+the one token. Its `options` also hold the REST and GraphQL addresses (both
+change for GitHub Enterprise: `…/api/v3` and `…/api/graphql`), how long and how
+many results are cached, and the request timeout; a wrong value stops startup
+with the option named. Each server's `connection` block sets how long it may
+take to connect and to answer one call, and how often it is retried while
+unreachable. Any string there may say `${VAR}` and is filled from the
 environment, which is how the owner gets in. `TOOL_SERVERS_PATH` points at a
 different file. The file is part
 of the image, so changing it takes a rebuild — which a deploy does anyway.
 
-If GitHub is down at startup the backend starts without it and says so in the
-log; restart the backend to try again. What reaches GitHub is in
+If GitHub is down at startup the backend starts without it, says so in the
+log, and keeps trying every `retry_seconds` (30 by default); the log says
+`Tool server connected` when it comes back, and no restart is needed. What reaches GitHub is in
 [privacy.md](privacy.md#github).
 
 ### How much tool output a conversation keeps
 
-Earlier turns' tool results — files, search results, statistics — go back to
-the model within `HISTORY_TOOL_RESULTS_BUDGET` characters, 40 000 by default.
-Over it, the oldest are replaced with a short note and the model fetches again
-if it needs them. Lower it to cut the cost of long conversations; `0` keeps no
-earlier result at all.
+Tool results the model has already read — files, search results, statistics,
+from earlier turns or this question's earlier rounds — go back to it within
+`TOOL_RESULTS_BUDGET` characters, 40 000 by default. Over it, the oldest are
+replaced with a short note and the model fetches again if it needs them; what it
+has not read yet always goes in whole. Lower it to cut the cost of long
+conversations; `0` keeps no result past the round that fetched it.
 
 ## Read what hirers asked
 

@@ -8,12 +8,18 @@
         "owner": "${GITHUB_OWNER}",
         "token": "${GITHUB_MCP_TOKEN}",
         "api_url": "https://api.github.com",
+        "graphql_url": "https://api.github.com/graphql",
         "cache_seconds": 3600,
-        "concurrent_requests": 5,
+        "cache_entries": 64,
         "request_timeout_seconds": 15
       },
       "policy": {
         "max_result_chars": 20000
+      },
+      "connection": {
+        "connect_timeout_seconds": 15,
+        "call_timeout_seconds": 30,
+        "retry_seconds": 30
       }
     }
   },
@@ -63,6 +69,11 @@
           "tree_sha": "^(?!.*\\.\\.)[A-Za-z0-9_./-]{1,250}$"
         },
         "max_result_chars": 20000
+      },
+      "connection": {
+        "connect_timeout_seconds": 15,
+        "call_timeout_seconds": 30,
+        "retry_seconds": 30
       }
     }
   }

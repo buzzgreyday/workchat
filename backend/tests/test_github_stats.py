@@ -48,10 +48,11 @@ class FakeGitHub:
             return self.refusal
         if request.url.path == f"/users/{OWNER}/repos":
             return httpx2.Response(200, json=self.repositories())
-        if request.url.path.endswith("/languages"):
-            return httpx2.Response(200, json=self.languages(request.url.path.split("/")[3]))
-        if request.url.path == "/graphql":
-            return httpx2.Response(200, json=self.contributions(json.loads(request.content)))
+        if request.url.path.endswith("/graphql"):
+            body = json.loads(request.content)
+            if "contributionsCollection" in body["query"]:
+                return httpx2.Response(200, json=self.contributions(body))
+            return httpx2.Response(200, json=self.repository_languages(body))
         return httpx2.Response(404, json={"message": "Not Found"})
 
     @staticmethod
@@ -69,8 +70,33 @@ class FakeGitHub:
         ]
 
     @staticmethod
-    def languages(repo: str) -> dict[str, int]:
-        return {"workchat": {"Python": 600, "TypeScript": 200}, "site": {"TypeScript": 200}}.get(repo, {"Go": 999})
+    def repository_languages(body: dict) -> dict:
+        """GraphQL's repositories-with-languages, one page; a fork among them."""
+        assert body["variables"]["login"] == OWNER
+        languages = {
+            "workchat": {"Python": 600, "TypeScript": 200},
+            "site": {"TypeScript": 200},
+            "someone-elses-lib": {"Go": 999},
+        }
+        return {
+            "data": {
+                "user": {
+                    "repositories": {
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": [
+                            {
+                                "name": name,
+                                "isFork": name == "someone-elses-lib",
+                                "languages": {
+                                    "edges": [{"size": size, "node": {"name": lang}} for lang, size in langs.items()]
+                                },
+                            }
+                            for name, langs in languages.items()
+                        ],
+                    }
+                }
+            }
+        }
 
     def contributions(self, body: dict) -> dict:
         assert body["variables"]["login"] == OWNER
@@ -172,7 +198,14 @@ async def test_languages_for_one_repository(router, github):
     result = await call(router, "languages", repo="Site")
     assert result["languages"] == [{"language": "TypeScript", "bytes": 200, "percent": 100.0}]
     assert result["scope"] == "repository site"
-    assert f"GET /repos/{OWNER}/site/languages" in github.requests
+    assert github.requests == ["POST /graphql"]
+
+
+async def test_languages_for_all_and_for_one_share_one_request(router, github):
+    """One GraphQL page for every repository, where REST took a request each."""
+    await call(router, "languages")
+    await call(router, "languages", repo="workchat")
+    assert github.requests == ["POST /graphql"]
 
 
 # --- the repository argument --------------------------------------------------
@@ -182,12 +215,12 @@ async def test_languages_for_one_repository(router, github):
 async def test_a_repository_that_is_not_a_name_never_reaches_a_path(router, github, repo):
     """`x/../../someone-else/project` would resolve to someone else's repository."""
     assert "is not a repository name" in await refused(router, "languages", repo=repo)
-    assert not any("/languages" in request for request in github.requests)
+    assert all(request in ("POST /graphql", f"GET /users/{OWNER}/repos") for request in github.requests)
 
 
 async def test_a_valid_name_that_is_not_the_owner_s_is_refused(router, github):
     assert "has no public repository called 'linux'" in await refused(router, "languages", repo="linux")
-    assert not any("/languages" in request for request in github.requests)
+    assert all(request in ("POST /graphql", f"GET /users/{OWNER}/repos") for request in github.requests)
 
 
 # --- contributions ------------------------------------------------------------
@@ -345,3 +378,52 @@ async def test_the_repository_list_is_fetched_once_for_every_tool_that_needs_it(
         router.call_tool("github_stats_languages", {"repo": "site"}),
     )
     assert github.requests.count(f"GET /users/{OWNER}/repos") == 1
+
+
+
+@pytest.mark.parametrize("year", [2025, "2025", " 2025 "])
+async def test_a_year_may_come_as_a_number_or_as_text(router, year):
+    result = await call(router, "contributions", year=year)
+    assert result["commits"] == 10
+
+
+@pytest.mark.parametrize("year", [[2025], {"y": 2025}, "last year", True])
+async def test_a_year_that_is_not_one_is_refused_in_words(router, year):
+    assert "calendar year" in await refused(router, "contributions", year=year)
+
+
+async def test_graphql_goes_to_its_own_configured_address(github):
+    """On GitHub Enterprise GraphQL is a sibling of the REST address, not under it."""
+    settings = GitHubStatsSettings(
+        owner=OWNER, token="t0ken",
+        api_url="https://ghe.example.test/api/v3", graphql_url="https://ghe.example.test/api/graphql",
+    )
+    asked: list[str] = []
+    recorder = RecordingTransport(github, asked)
+    stats = GitHubStatsServer(settings, transport=httpx2.MockTransport(recorder))
+    router = ToolRouter()
+    await router.start([ToolServer(InProcessConnection(stats.server), ToolPolicy(), "stats_lookup", prefix="s_")])
+    try:
+        await router.call_tool("s_contributions", {})
+        await router.call_tool("s_repositories", {})
+    finally:
+        await router.close()
+    assert asked == ["https://ghe.example.test/api/graphql", "https://ghe.example.test/api/v3/users/octo-owner/repos"]
+
+
+class RecordingTransport:
+    """Passes requests on to `github`, noting each full address."""
+
+    def __init__(self, github: FakeGitHub, asked: list[str]) -> None:
+        self.github = github
+        self.asked = asked
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.asked.append(str(request.url.copy_with(query=None)))
+        return self.github(request)
+
+
+@pytest.mark.parametrize("url", ["http://ghe.example.test/api/graphql", "ghe.example.test/api/graphql"])
+def test_a_graphql_address_that_is_not_https_is_refused(url):
+    with pytest.raises(ValueError, match="graphql_url"):
+        GitHubStatsSettings.from_options({"owner": OWNER, "token": "t", "graphql_url": url})

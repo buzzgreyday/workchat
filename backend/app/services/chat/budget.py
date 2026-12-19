@@ -7,23 +7,27 @@ on every later call of every later turn. With nothing bounding the total, a
 long, code-heavy conversation grows until a request is too large for the model
 and the turn fails — something the CV's small results never caused.
 
-So the history's tool results get a budget. Over it, the oldest results are
-replaced, oldest first, with a line saying which tool produced them, until the
-rest fit. What is kept:
+So the results the model has already read get a budget — earlier turns', and
+this turn's earlier rounds', since one question that reads three files a round
+for five rounds is the same problem in a single turn. Over it, the oldest
+results are replaced, oldest first, with a line saying which tool produced
+them, until the rest fit. What is kept:
 
 - every question and every reply, because they are the conversation, and the
   replies already say what the results were for;
 - the tool call itself, so the history still pairs each call with a result,
   which the model's API requires;
-- the newest results, which the next question is most likely about.
+- the newest results, which the next question is most likely about;
+- every result the model has not read yet: the round just run is what the next
+  call is for, so it goes in whole whatever its size.
 
 The model can always call the tool again if it needs what was dropped. The
 alternative — dropping whole old turns — would lose the replies too, and a
 hirer's "as you said earlier" would point at nothing.
 
-Applied to the history a client sends back, once its signature is checked,
-never to the turn being answered: a turn's own results are what it is working
-from.
+Applied by the turn loop before each model call (`turn.py`), never to the
+history as the client sent it: the signature is over that, and fitting makes
+new messages rather than changing it.
 """
 
 from collections.abc import Sequence
