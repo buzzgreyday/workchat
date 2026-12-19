@@ -229,3 +229,45 @@ async def test_the_committed_statistics_options_are_valid():
     loaded = await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"})
     (stats,) = loaded.in_process
     assert stats.options["cache_seconds"] == 3600
+
+
+async def test_an_in_process_server_takes_a_policy(tmp_path):
+    entry = {**STATS, "policy": {"max_result_chars": 500}}
+    (stats,) = (await load(tmp_path, in_process(entry), BOTH_SET)).in_process
+    assert stats.policy.max_result_chars == 500
+
+
+async def test_an_argument_pattern_that_is_not_a_pattern_stops_startup(tmp_path):
+    entry = {**GITHUB, "policy": {**GITHUB["policy"], "argument_patterns": {"repo": "(unclosed"}}}
+    with pytest.raises(ToolServerConfigError, match="not a valid pattern"):
+        await load(tmp_path, remote(entry))
+
+
+async def test_an_in_process_option_may_be_a_variable_of_any_kind(tmp_path):
+    """`${VAR}` in a numeric or URL option is judged once filled, not refused as written."""
+    entry = {**STATS, "options": {**STATS["options"], "api_url": "${GHE_URL}", "cache_seconds": "${CACHE}"}}
+    environ = {**BOTH_SET, "GHE_URL": "https://ghe.example.test/api/v3", "CACHE": "120"}
+    (stats,) = (await load(tmp_path, in_process(entry), environ)).in_process
+    assert stats.options["cache_seconds"] == "120"
+
+
+async def test_a_filled_option_that_cannot_work_still_stops_startup(tmp_path):
+    entry = {**STATS, "options": {**STATS["options"], "api_url": "${GHE_URL}"}}
+    with pytest.raises(ToolServerConfigError, match="https"):
+        await load(tmp_path, in_process(entry), {**BOTH_SET, "GHE_URL": "http://insecure.test"})
+
+
+async def test_the_committed_file_keeps_paths_inside_the_owner_s_repositories():
+    from app.services.tools.policy import PolicyViolation
+
+    loaded = await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"})
+    (github,) = loaded.remote
+    takes = frozenset({"owner", "repo", "path"})
+    for arguments in (
+        {"owner": "octo-owner", "repo": "../someone-else/project"},
+        {"owner": "octo-owner", "repo": "workchat", "path": "../../someone-else/x/README.md"},
+    ):
+        with pytest.raises(PolicyViolation):
+            github.policy.check(arguments, takes)
+    (stats,) = loaded.in_process
+    assert stats.policy.max_result_chars == 20000

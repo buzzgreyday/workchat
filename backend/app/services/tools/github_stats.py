@@ -30,8 +30,8 @@ import asyncio
 import json
 import re
 import time
-from collections import Counter, defaultdict
-from collections.abc import AsyncIterator, Mapping
+from collections import Counter, OrderedDict, defaultdict
+from collections.abc import AsyncIterator, Hashable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime, timedelta
@@ -106,6 +106,7 @@ class GitHubStatsSettings:
     token: str
     api_url: str = "https://api.github.com"
     cache_seconds: int = 60 * 60
+    cache_entries: int = 64
     concurrent_requests: int = 5
     request_timeout_seconds: float = 15.0
 
@@ -114,24 +115,34 @@ class GitHubStatsSettings:
         """
         The settings, or a ValueError saying which option is wrong.
 
-        Called when the configuration is loaded, switched on or not, so a
-        mistake fails startup where it was made.
+        Called twice by the config loader: on the entry as written, switched on
+        or not, so a mistake fails where it was made — and, for a server
+        switched on, again once its `${VAR}`s are filled. On the first pass a
+        value still saying `${VAR}` cannot be judged yet and is let through;
+        the second pass judges what it became. A number may arrive as a string
+        that way, so a numeric string counts as a number.
         """
         known = {f.name for f in fields(cls)}
         unknown = set(options) - known
         if unknown:
             raise ValueError(f"unknown options {', '.join(sorted(unknown))}; known are {', '.join(sorted(known))}")
+        settings: dict[str, Any] = {}
         for required in ("owner", "token"):
             if not isinstance(options.get(required), str) or not options[required]:
                 raise ValueError(f"'{required}' is required, as a string")
-        for name in ("cache_seconds", "concurrent_requests"):
-            if name in options and not _is_positive_int(options[name]):
-                raise ValueError(f"'{name}' is a positive whole number")
-        if "request_timeout_seconds" in options and not _is_positive_number(options["request_timeout_seconds"]):
-            raise ValueError("'request_timeout_seconds' is a positive number")
-        if "api_url" in options and not str(options["api_url"]).startswith("https://"):
-            raise ValueError("'api_url' must be an https:// address")
-        return cls(**options)
+            settings[required] = options[required]
+        for name, value in options.items():
+            if name in settings or _unresolved(value):
+                settings.setdefault(name, value)
+            elif name in ("cache_seconds", "cache_entries", "concurrent_requests"):
+                settings[name] = _positive_int(name, value)
+            elif name == "request_timeout_seconds":
+                settings[name] = _positive_number(name, value)
+            elif name == "api_url":
+                if not isinstance(value, str) or not value.startswith("https://"):
+                    raise ValueError("'api_url' must be an https:// address")
+                settings[name] = value.rstrip("/")
+        return cls(**settings)
 
 
 class GitHubStatsServer:
@@ -141,7 +152,12 @@ class GitHubStatsServer:
         self._settings = settings
         self._transport = transport
         self._http: httpx2.AsyncClient | None = None
-        self._cache: dict[tuple[str, str], tuple[float, str]] = {}
+        self._results = _TtlCache(settings.cache_seconds, settings.cache_entries)
+        # The owner's repository list backs two tools; it is fetched once per
+        # cache period and shared, and the lock makes concurrent calls wait for
+        # the one fetch rather than each paginating it again.
+        self._repositories_cache = _TtlCache(settings.cache_seconds, 1)
+        self._repositories_lock = asyncio.Lock()
         self.server: Server[Any] = Server(
             SERVER_NAME,
             lifespan=self._lifespan,
@@ -214,25 +230,26 @@ class GitHubStatsServer:
     async def call_tool(
         self, ctx: ServerRequestContext[Any, Any], params: mcp_types.CallToolRequestParams
     ) -> mcp_types.CallToolResult:
-        arguments = dict(params.arguments or {})
-        key = (params.name, json.dumps(arguments, sort_keys=True))
-        cached = self._cache.get(key)
-        if cached and time.monotonic() - cached[0] < self._settings.cache_seconds:
-            return _text(cached[1])
+        question = _question(params.name, dict(params.arguments or {}))
+        if question is None:
+            return _text(f"Unknown tool: {params.name}", is_error=True)
+        cached = self._results.get(question)
+        if cached is not None:
+            return _text(cached)
         try:
-            if params.name == REPOSITORIES_TOOL:
-                result = await self._repositories(include_forks=bool(arguments.get("include_forks", False)))
-            elif params.name == LANGUAGES_TOOL:
-                result = await self._languages(repo=str(arguments.get("repo") or ""))
-            elif params.name == CONTRIBUTIONS_TOOL:
-                result = await self._contributions(year=arguments.get("year"))
-            else:
-                return _text(f"Unknown tool: {params.name}", is_error=True)
+            text = json.dumps(await self._answer(question), indent=2)
         except GitHubError as exc:
             return _text(f"Error: {exc}", is_error=True)
-        text = json.dumps(result, indent=2)
-        self._cache[key] = (time.monotonic(), text)
+        self._results.put(question, text)
         return _text(text)
+
+    async def _answer(self, question: tuple[Any, ...]) -> dict[str, Any]:
+        tool, argument = question
+        if tool == REPOSITORIES_TOOL:
+            return await self._repositories(include_forks=argument)
+        if tool == LANGUAGES_TOOL:
+            return await self._languages(repo=argument)
+        return await self._contributions(year=argument)
 
     # --- the tools -------------------------------------------------------------
 
@@ -303,6 +320,14 @@ class GitHubStatsServer:
     # --- GitHub ----------------------------------------------------------------
 
     async def _own_repositories(self) -> list[dict[str, Any]]:
+        async with self._repositories_lock:
+            cached: list[dict[str, Any]] | None = self._repositories_cache.get("repositories")
+            if cached is None:
+                cached = await self._fetch_own_repositories()
+                self._repositories_cache.put("repositories", cached)
+            return cached
+
+    async def _fetch_own_repositories(self) -> list[dict[str, Any]]:
         repos: list[dict[str, Any]] = []
         page = 1
         while True:
@@ -453,12 +478,67 @@ def _last_push(repo: Mapping[str, Any]) -> str:
     return str(repo.get("pushed_at") or "")
 
 
-def _is_positive_int(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+class _TtlCache:
+    """Values by key, each kept for `seconds`, at most `size` of them; the oldest go first."""
+
+    def __init__(self, seconds: int, size: int) -> None:
+        self._seconds = seconds
+        self._size = size
+        self._entries: OrderedDict[Hashable, tuple[float, Any]] = OrderedDict()
+
+    def get(self, key: Hashable) -> Any | None:
+        entry = self._entries.get(key)
+        if entry is None or time.monotonic() - entry[0] >= self._seconds:
+            return None
+        return entry[1]
+
+    def put(self, key: Hashable, value: Any) -> None:
+        self._entries[key] = (time.monotonic(), value)
+        self._entries.move_to_end(key)
+        while len(self._entries) > self._size:
+            self._entries.popitem(last=False)
 
 
-def _is_positive_number(value: Any) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool) and value > 0
+def _question(tool: str, arguments: Mapping[str, Any]) -> tuple[Any, ...] | None:
+    """
+    A call reduced to what its answer depends on, or None for an unknown tool.
+
+    The cache is keyed on this rather than on the arguments as sent, so an
+    argument no tool reads, or a different spelling of the same repository,
+    cannot multiply entries. `include_forks` is true only when it is `true`
+    itself: models send "false" as a string, and a non-empty string is truthy.
+    """
+    if tool == REPOSITORIES_TOOL:
+        return (tool, arguments.get("include_forks") is True)
+    if tool == LANGUAGES_TOOL:
+        return (tool, str(arguments.get("repo") or "").strip().lower())
+    if tool == CONTRIBUTIONS_TOOL:
+        return (tool, arguments.get("year"))
+    return None
+
+
+def _unresolved(value: Any) -> bool:
+    """A value that still says `${VAR}`: it cannot be judged until it is filled."""
+    return isinstance(value, str) and "${" in value
+
+
+def _positive_int(name: str, value: Any) -> int:
+    if isinstance(value, str) and value.isdigit():
+        value = int(value)
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise ValueError(f"'{name}' is a positive whole number")
+    return value
+
+
+def _positive_number(name: str, value: Any) -> float:
+    if isinstance(value, str):
+        try:
+            value = float(value)
+        except ValueError:
+            raise ValueError(f"'{name}' is a positive number")
+    if not isinstance(value, int | float) or isinstance(value, bool) or value <= 0:
+        raise ValueError(f"'{name}' is a positive number")
+    return float(value)
 
 
 def _text(text: str, *, is_error: bool = False) -> mcp_types.CallToolResult:

@@ -71,8 +71,12 @@ and six things were duplicated between them.
 
 While a hirer waits for the first word, the stream says what is happening:
 `{"type": "state", "code": "preprocessing"}` as it opens, `"composing"` before
-each model call, and a `thought` before each tool — `knowledge_lookup` for the
-CV, `code_lookup` for GitHub, whatever the tool's server is configured to say.
+each model call, and a `thought` naming what a round of tool calls is waiting
+on — `knowledge_lookup` for the CV, `code_lookup` for GitHub, `stats_lookup` for
+its statistics, whatever the tool's server is configured to say. A round's calls
+run at once, so the line names the first, and moves to the first call still
+running whenever that is a different kind of lookup; announcing every call up
+front left it on the last one, whichever was actually slow.
 Codes rather than sentences, so the wording stays with the rest of the
 frontend's, and a fixed list, so what the model chose to search for never reaches
 the browser. Auth, the spend and the idempotency check finish before the stream
@@ -93,6 +97,14 @@ Everything an eval would notice is still an orderly sequence: the calls a model
 asks for in one round run at once, and their results go back in the order it
 asked for them.
 
+Earlier turns' tool results go back to the model within a budget
+(`HISTORY_TOOL_RESULTS_BUDGET`, 40 000 characters by default,
+`services/chat/budget.py`). Over it, the oldest are replaced with a line naming
+the tool, while every question, reply and call is kept. Each result is resent
+on every later call of every later turn, so without a bound a code-heavy
+conversation grows until the model refuses the request. Dropping whole old
+turns instead would have lost the replies, and "as you said earlier" with them.
+
 ### Where the tools come from
 
 Every tool reaches the model over MCP, the CV's own included:
@@ -112,8 +124,8 @@ Nothing in `app/services/chat/` imports `mcp`, and nothing in
 `app/services/tools/` imports `openai`. `backend/tool-servers.json` lists the
 optional servers in two sections. A `remote` server is configuration, not code:
 its URL, its headers, which of its tools to offer, which values arguments may
-take, which search syntax to refuse, a cap on result size and the progress code
-to show — one the frontend has words for, or startup refuses it. Searches are
+take, what each argument may look like, which search syntax to refuse, a cap on
+result size and the progress code to show — one the frontend has words for, or startup refuses it. Searches are
 kept to the owner by refusing syntax rather than reading it: parsing a query to
 decide whether it stayed in bounds lost to `-user:owner`, then to
 `NOT (user:owner)`, then to `user:owner OR anything`, so the operators that can
@@ -163,7 +175,11 @@ reconnect fails is left alone for half a minute, so a GitHub outage costs a
 hirer one failed lookup rather than a timeout per tool. A tool whose arguments
 the policy cannot see — a search whose query is not called `query` — is not
 offered at all, and a server's instructions ride on one of its tools rather
-than all of them, since every description is resent with every model call. Each session lives in a task of
+than all of them, since every description is resent with every model call. A
+`repo` or `path` with `..` in it is refused by the policy's argument patterns:
+the owner check sees the right owner, and the server resolves the path to
+someone else's repository. Closing a connection is final — a call still running
+as the application stops does not reconnect it. Each session lives in a task of
 its own, because the SDK's client holds a task group that must be left from the
 task that entered it — and a reconnect starts from whichever request noticed.
 The reasoning behind each of these is in the `app/services/tools/` docstrings.

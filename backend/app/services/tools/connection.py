@@ -90,6 +90,9 @@ class ToolServerConnection(ABC):
         self._reconnecting = asyncio.Lock()
         # time.monotonic() before which a reconnect is not attempted.
         self._down_until = 0.0
+        # Set by close(), for good: a call still running when the application
+        # shuts down must not reconnect a session nothing will ever close.
+        self._closed = False
 
     @abstractmethod
     async def _connect(self, stack: AsyncExitStack) -> Client:
@@ -97,20 +100,29 @@ class ToolServerConnection(ABC):
 
     async def open(self) -> None:
         """Connect, or raise ToolServerUnavailable saying why not."""
+        if self._closed:
+            raise ToolServerUnavailable(f"{self.name} is closed")
         self._ready, self._stop, self._failure = asyncio.Event(), asyncio.Event(), None
         self._task = asyncio.create_task(self._hold_session(), name=f"tool-server:{self.name}")
         try:
             async with asyncio.timeout(CONNECT_TIMEOUT_SECONDS):
                 await self._ready.wait()
         except TimeoutError:
-            await self.close(grace_seconds=0)
+            await self.end_session(grace_seconds=0)
             raise ToolServerUnavailable(f"{self.name} did not answer within {CONNECT_TIMEOUT_SECONDS:.0f}s")
         if self._client is None:
             raise ToolServerUnavailable(f"{self.name} could not be reached: {self._failure!r}")
 
     async def close(self, grace_seconds: float = CLOSE_GRACE_SECONDS) -> None:
+        """End the session and never open another: the application is stopping."""
+        self._closed = True
+        await self.end_session(grace_seconds)
+
+    async def end_session(self, grace_seconds: float = CLOSE_GRACE_SECONDS) -> None:
         """
-        End the session: asked to stop, then cancelled if it has not.
+        End the current session, leaving the connection free to open another.
+
+        Asked to stop, then cancelled if it has not.
 
         A session still inside its handshake never reaches the point where it
         waits to be told to stop, so asking alone would leave `close` waiting on
@@ -158,7 +170,7 @@ class ToolServerConnection(ABC):
             if self._client is not broken and self._client is not None:
                 return
             self._refuse_while_down()
-            await self.close()
+            await self.end_session()
             try:
                 await self.open()
             except ToolServerUnavailable:

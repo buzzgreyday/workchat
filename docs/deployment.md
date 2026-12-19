@@ -229,6 +229,14 @@ If GitHub is down at startup the backend starts without it and says so in the
 log; restart the backend to try again. What reaches GitHub is in
 [privacy.md](privacy.md#github).
 
+### How much tool output a conversation keeps
+
+Earlier turns' tool results — files, search results, statistics — go back to
+the model within `HISTORY_TOOL_RESULTS_BUDGET` characters, 40 000 by default.
+Over it, the oldest are replaced with a short note and the model fetches again
+if it needs them. Lower it to cut the cost of long conversations; `0` keeps no
+earlier result at all.
+
 ## Read what hirers asked
 
 Chat turns are stored in Postgres and read through the admin API, using the same

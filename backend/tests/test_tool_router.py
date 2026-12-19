@@ -257,7 +257,7 @@ async def test_a_server_that_stays_down_is_not_retried_by_every_call(echo):
     router = ToolRouter()
     await router.start([echo_server(echo, connection=connection)])
     try:
-        await connection.close()  # as if the remote dropped
+        await connection.end_session()  # as if the remote dropped
         first = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
         second = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
         assert "unavailable" in first.text and "unavailable" in second.text
@@ -283,7 +283,7 @@ async def test_a_broken_session_is_reopened_for_the_next_call(echo):
     await router.start([echo_server(echo, connection=connection)])
     try:
         # As if the remote dropped: the session task is gone.
-        await connection.close()
+        await connection.end_session()
         outcome = await router.call_tool("echo_get_file_contents", {"owner": "octo-owner"})
         assert not outcome.is_error
     finally:
@@ -308,3 +308,17 @@ async def test_an_omitted_owner_is_refused_through_the_router(router, echo):
     assert outcome.is_error
     assert "'owner' is required" in outcome.text
     assert echo.calls == []
+
+
+async def test_a_call_after_shutdown_does_not_reopen_the_server(echo):
+    """A turn still running as the application stops must not leave a new session behind."""
+    connection = DiesAfterFirstConnection(echo.server)
+    router = ToolRouter()
+    await router.start([echo_server(echo, connection=connection)])
+    await router.close()
+    # A call already in flight holds the connection itself, not the router's route.
+    with pytest.raises(ToolServerUnavailable):
+        await connection.call("get_file_contents", {"owner": "octo-owner"})
+    with pytest.raises(ToolServerUnavailable, match="closed"):
+        await connection.open()
+    assert connection.attempts == 1

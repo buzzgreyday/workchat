@@ -25,10 +25,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # Search qualifiers that name whose repositories a query covers. `repo:` names
-# an owner too, as the part before the slash. Only at the start of the query or
-# after whitespace: inside quotes, `"user:x"` is a phrase to search for, not a
-# qualifier, and must not count as scoping the query.
+# an owner too, as the part before the slash. A qualifier counts only as a word
+# of its own, at the start or after whitespace.
 _SCOPE_QUALIFIER = re.compile(r"(?i)(?:^|(?<=\s))(user|org|repo):(\S+)")
+# The same qualifiers anywhere at all — stuck to a quote, a comma, a word. One
+# found here but not above is ambiguous: a phrase to search for, or a qualifier
+# GitHub's tokenizer will read as one. It is refused rather than guessed at.
+_ANY_SCOPE_QUALIFIER = re.compile(r"(?i)(user|org|repo):")
 
 
 class PolicyViolation(Exception):
@@ -52,6 +55,10 @@ class ToolPolicy:
     `refused_query_patterns`: syntax a `query` may not contain — the operators
     that could widen it beyond `search_owners`.
 
+    `argument_patterns`: an argument name, and the whole of what its value may
+    be. For GitHub, a `repo` or `path` with `..` in it resolves to somebody
+    else's repository on the server's side, past the owner check here.
+
     `max_result_chars`: the longest result handed to the model.
     """
 
@@ -59,6 +66,7 @@ class ToolPolicy:
     allowed_arguments: Mapping[str, frozenset[str]] = field(default_factory=dict)
     search_owners: tuple[str, ...] = ()
     refused_query_patterns: tuple[re.Pattern[str], ...] = ()
+    argument_patterns: Mapping[str, re.Pattern[str]] = field(default_factory=dict)
     max_result_chars: int | None = None
 
     def permits_tool(self, name: str) -> bool:
@@ -104,6 +112,9 @@ class ToolPolicy:
                     f"'{arguments[name]}' is not available for '{name}'. "
                     f"Only these are: {', '.join(sorted(allowed))}."
                 )
+        for name, pattern in self.argument_patterns.items():
+            if name in arguments and not pattern.fullmatch(str(arguments[name])):
+                raise PolicyViolation(f"'{arguments[name]}' is not a valid '{name}'.")
         if self.search_owners and isinstance(arguments.get("query"), str):
             return {**arguments, "query": self._scope_query(arguments["query"])}
         return arguments
@@ -124,8 +135,13 @@ class ToolPolicy:
                 "That search syntax is not available: search with plain words and, if needed, "
                 f"a qualifier naming one of these owners: {', '.join(self.search_owners)}."
             )
+        qualifiers = _SCOPE_QUALIFIER.findall(query)
+        if len(qualifiers) != len(_ANY_SCOPE_QUALIFIER.findall(query)):
+            raise PolicyViolation(
+                "A user:, org: or repo: qualifier must stand on its own, separated by spaces."
+            )
         allowed = {owner.lower() for owner in self.search_owners}
-        named = [_owner_of(kind, value) for kind, value in _SCOPE_QUALIFIER.findall(query)]
+        named = [_owner_of(kind, value) for kind, value in qualifiers]
         outside = [owner for owner in named if owner.lower() not in allowed]
         if outside:
             raise PolicyViolation(

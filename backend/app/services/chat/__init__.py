@@ -30,6 +30,7 @@ from app.services.chat.events import (
     TurnStarted,
 )
 from app.services.chat import history as signed_history
+from app.services.chat.budget import fit_tool_results
 from app.services.chat.prompt import build_messages
 from app.services.chat.recording import record_question, recorded
 from app.services.chat.model_tools import ModelTools
@@ -93,6 +94,8 @@ async def answer(
             extra={"request_id": request_id, "entries": len(history)},
         )
         history, continuing = [], None
+    # After the signature is checked, which is over what the client sent.
+    history = fit_tool_results(history, settings.history_tool_results_budget_chars)
 
     if earlier_conversation is not None:
         conversation_id: uuid.UUID | None = earlier_conversation

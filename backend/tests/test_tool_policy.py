@@ -127,8 +127,43 @@ def test_ordinary_words_are_not_operators(text):
     assert query(text) == f"{text} user:octo-owner"
 
 
-def test_a_quoted_qualifier_is_a_phrase_and_the_query_is_still_scoped():
-    assert query('"user:octo-owner" x').endswith(" user:octo-owner")
+@pytest.mark.parametrize("text", ['foo,user:someone-else', 'foo "x"user:someone-else', '"user:octo-owner" x'])
+def test_a_qualifier_stuck_to_other_text_is_refused(text):
+    """Phrase or qualifier, depending on GitHub's tokenizer: refused rather than guessed at."""
+    with pytest.raises(PolicyViolation, match="must stand on its own"):
+        query(text)
+
+
+# --- argument patterns --------------------------------------------------------
+
+PATTERNED = ToolPolicy(
+    allowed_arguments={"owner": frozenset({"octo-owner"})},
+    argument_patterns={
+        "repo": re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$"),
+        "path": re.compile(r"^(?!.*(^|/)\.\.(/|$))[^?#\\]{0,500}$"),
+    },
+)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"owner": "octo-owner", "repo": "../someone-else/project"},
+        {"owner": "octo-owner", "repo": ".."},
+        {"owner": "octo-owner", "repo": "workchat", "path": "../../someone-else/project/README.md"},
+        {"owner": "octo-owner", "repo": "workchat", "path": "docs/../../x"},
+        {"owner": "octo-owner", "repo": "workchat", "path": "README.md?ref=x"},
+    ],
+)
+def test_an_argument_that_could_leave_the_owner_s_repositories_is_refused(arguments):
+    """The owner matches, but `..` would resolve past it on the server's side."""
+    with pytest.raises(PolicyViolation, match="is not a valid"):
+        PATTERNED.check(arguments, TAKES_OWNER)
+
+
+def test_ordinary_repositories_and_paths_pass():
+    arguments = {"owner": "octo-owner", "repo": "work.chat-2", "path": ".github/workflows/ci.yml"}
+    assert PATTERNED.check(arguments, TAKES_OWNER) == arguments
 
 
 def test_without_refused_patterns_nothing_is_refused_for_syntax():

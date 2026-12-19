@@ -40,6 +40,10 @@ class ToolStarted:
     `ToolInvoked` says the same afterwards, which is too late to tell anyone
     what the wait is for. `progress_code` is what the hirer is told: which kind
     of lookup, never which tool or what it was asked.
+
+    In a round of concurrent calls it names what the round is still waiting
+    on: the first call, then the first one still running whenever that is a
+    different kind of lookup. Not one per call.
     """
 
     name: str

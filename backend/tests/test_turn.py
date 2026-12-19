@@ -132,7 +132,9 @@ async def test_a_round_s_calls_run_at_once_and_answer_in_the_order_asked():
     events = await collect(run_turn(client, OverlappingTools(), [], USAGE, model=MODEL))
 
     started = [(e.name, e.progress_code) for e in events if isinstance(e, ToolStarted)]
-    assert started == [("search_entry_index", "knowledge_lookup"), ("github_get_file_contents", "code_lookup")]
+    # GitHub finished first; the round was then still waiting on the CV, which
+    # the line already said — so it did not change.
+    assert started == [("search_entry_index", "knowledge_lookup")]
     tool_messages = [m for m in events[-1].history if m["role"] == "tool"]
     assert [m["tool_call_id"] for m in tool_messages] == ["call_1", "call_2"]
     assert tool_messages[0]["content"] == "result of search_entry_index"
@@ -250,3 +252,26 @@ async def test_every_call_goes_to_the_model_the_turn_was_given():
 def test_a_model_without_an_effort_sends_none():
     """Left out, not sent empty: a model that does not reason rejects it."""
     assert ChatModel("gpt-4.1-mini").call_options() == {"model": "gpt-4.1-mini"}
+
+
+class CVFirstTools(OverlappingTools):
+    """The CV answers at once; GitHub takes a moment longer."""
+
+    async def run(self, name: str, arguments: str) -> str:
+        self.calls.append((name, arguments))
+        if name.startswith("github_"):
+            await asyncio.sleep(0.05)
+        return f"result of {name}"
+
+
+async def test_the_progress_line_moves_to_what_the_round_still_waits_on():
+    """Left on the first call's line, the hirer would read 'Searching the CV…' while GitHub was the wait."""
+    client = MagicMock()
+    client.chat.completions.create = AsyncMock(side_effect=[wants_two_tools(), stream_of("answered")])
+
+    events = await collect(run_turn(client, CVFirstTools(), [], USAGE, model=MODEL))
+
+    started = [(e.name, e.progress_code) for e in events if isinstance(e, ToolStarted)]
+    assert started == [("search_entry_index", "knowledge_lookup"), ("github_get_file_contents", "code_lookup")]
+    invoked = [e.name for e in events if isinstance(e, ToolInvoked)]
+    assert invoked == ["search_entry_index", "github_get_file_contents"]

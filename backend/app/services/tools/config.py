@@ -47,8 +47,15 @@ _ENV_REFERENCE = re.compile(r"\$\{([A-Z0-9_]+)\}")
 _SERVER_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _SECTIONS = {"remote", "in_process"}
 _SERVER_KEYS = {"transport", "url", "headers", "progress_code", "instructions", "policy"}
-_IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options"}
-_POLICY_KEYS = {"allowed_tools", "allowed_arguments", "search_owners", "refused_query_patterns", "max_result_chars"}
+_IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options", "policy"}
+_POLICY_KEYS = {
+    "allowed_tools",
+    "allowed_arguments",
+    "search_owners",
+    "refused_query_patterns",
+    "argument_patterns",
+    "max_result_chars",
+}
 _TRANSPORTS = {"streamable-http"}
 
 
@@ -82,6 +89,7 @@ class InProcessServerConfig:
 
     name: str
     options: Mapping[str, Any] = field(default_factory=dict)
+    policy: ToolPolicy = field(default_factory=ToolPolicy)
     progress_code: str = DEFAULT_PROGRESS_CODE
     instructions: str = ""
 
@@ -204,6 +212,7 @@ def _build_in_process_server(name: str, entry: Any) -> InProcessServerConfig:
     return InProcessServerConfig(
         name=name,
         options=dict(options),
+        policy=_parse_policy(entry.get("policy", {}), where),
         progress_code=_progress_code(entry, where),
         instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
     )
@@ -247,6 +256,12 @@ def _parse_policy(raw: Any, where: str) -> ToolPolicy:
             _compile(pattern, f"{where} refused_query_patterns")
             for pattern in _require_str_list(policy.get("refused_query_patterns", []), f"{where} refused_query_patterns")
         ),
+        argument_patterns={
+            name: _compile(_require_str(pattern, f"{where} argument_patterns.{name}"), f"{where} argument_patterns")
+            for name, pattern in _require_mapping(
+                policy.get("argument_patterns", {}), f"{where} argument_patterns"
+            ).items()
+        },
         max_result_chars=limit,
     )
 

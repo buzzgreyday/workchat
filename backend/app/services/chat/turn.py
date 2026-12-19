@@ -12,7 +12,7 @@ call cannot inherit the first one's tool counts, reply or messages.
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -198,29 +198,58 @@ async def _run_tools(
     asking for three independent reads, and a remote one can take a second
     each. The results still go into `messages` in the model's order, which is
     the order its `tool_calls` listed them in.
+
+    The progress line says what the round is still waiting on. Announcing every
+    call before any ran left the line on whichever came last — "Reading the
+    code on GitHub…" while the CV search was the slow one — so the first call
+    is announced, and each time a call finishes the line moves to the first
+    one still running, if that is a different kind of lookup.
     """
-    runnable = [call for call in calls if call.is_runnable]
     for call in calls:
         if not call.is_runnable:
             # Incomplete across the chunks that carried it. Sending a tool
             # message with a null id is rejected by the next request, so the
             # turn is better off without it.
             logger.warning("Dropping an incomplete tool call", extra={"name": call.function.name})
+    runnable = [call for call in calls if call.is_runnable]
+    if not runnable:
+        return
 
     for call in runnable:
         logger.info("Running a tool for the model", extra={"tool": call.function.name})
-        yield ToolStarted(name=call.function.name, progress_code=tools.progress_code(call.function.name))
+    tasks = [asyncio.ensure_future(tools.run(call.function.name, call.function.arguments)) for call in runnable]
+    showing = tools.progress_code(runnable[0].function.name)
+    yield ToolStarted(name=runnable[0].function.name, progress_code=showing)
 
-    results = await asyncio.gather(*(tools.run(call.function.name, call.function.arguments) for call in runnable))
+    try:
+        pending: set[asyncio.Future[str]] = set(tasks)
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for call, task in zip(runnable, tasks):
+                if task in done:
+                    yield ToolInvoked(name=call.function.name)
+            waiting_on = _first_still_running(runnable, tasks)
+            if waiting_on is not None and tools.progress_code(waiting_on.function.name) != showing:
+                showing = tools.progress_code(waiting_on.function.name)
+                yield ToolStarted(name=waiting_on.function.name, progress_code=showing)
+    finally:
+        # A client hanging up closes this generator mid-round; the calls it
+        # left running are not anybody's any more.
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
-    for call, result in zip(runnable, results):
+    for call, task in zip(runnable, tasks):
         tool_message: ChatCompletionToolMessageParam = {
             "role": "tool",
             "tool_call_id": cast(str, call.id),
-            "content": result,
+            "content": task.result(),
         }
         messages.append(tool_message)
-        yield ToolInvoked(name=call.function.name)
+
+
+def _first_still_running(calls: Sequence[ToolCall], tasks: Sequence[asyncio.Future[str]]) -> ToolCall | None:
+    return next((call for call, task in zip(calls, tasks) if not task.done()), None)
 
 
 def _append_assistant(messages: list[ChatCompletionMessageParam], content: str) -> None:

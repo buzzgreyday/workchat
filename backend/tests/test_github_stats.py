@@ -5,6 +5,7 @@ Driven through the router and an in-process session, the way a turn calls it,
 with GitHub's HTTP answered by `FakeGitHub` — so what is tested is the counting,
 the privacy filter, the cache and the errors, and no test reaches the network.
 """
+import asyncio
 import json
 
 import httpx2
@@ -282,3 +283,65 @@ def test_settings_take_their_defaults_from_one_place():
 def test_settings_that_cannot_work_are_refused(options):
     with pytest.raises(ValueError):
         GitHubStatsSettings.from_options(options)
+
+
+def test_an_option_still_saying_a_variable_is_judged_once_it_is_filled():
+    """Checked as written, switched off or not: `${VAR}` cannot be judged yet, so it passes."""
+    GitHubStatsSettings.from_options(
+        {"owner": "${GITHUB_OWNER}", "token": "${T}", "api_url": "${GHE_URL}", "cache_seconds": "${CACHE}"}
+    )
+
+
+def test_a_filled_number_may_arrive_as_a_string():
+    settings = GitHubStatsSettings.from_options(
+        {"owner": OWNER, "token": "t", "cache_seconds": "600", "request_timeout_seconds": "2.5"}
+    )
+    assert settings.cache_seconds == 600
+    assert settings.request_timeout_seconds == 2.5
+
+
+# --- arguments as models send them -------------------------------------------
+
+
+async def test_include_forks_as_the_string_false_does_not_include_them(router):
+    """A non-empty string is truthy; forks of others' projects would be credited to the owner."""
+    result = await call(router, "repositories", include_forks="false")
+    assert result["repository_count"] == 2
+
+
+# --- the cache ----------------------------------------------------------------
+
+
+async def test_arguments_no_tool_reads_do_not_make_new_cache_entries(router, github):
+    await call(router, "repositories")
+    asked = len(github.requests)
+    await call(router, "repositories", include_forks=False, colour="blue")
+    await call(router, "repositories", include_forks="no")
+    assert len(github.requests) == asked
+
+
+async def test_the_cache_holds_a_bounded_number_of_answers(github):
+    settings = GitHubStatsSettings(owner=OWNER, token="t0ken", cache_entries=2)
+    stats = GitHubStatsServer(settings, transport=httpx2.MockTransport(github))
+    router = ToolRouter()
+    await router.start([ToolServer(InProcessConnection(stats.server), ToolPolicy(), "stats_lookup", prefix="s_")])
+    try:
+        for year in (2024, 2025, 2026):
+            await router.call_tool("s_contributions", {"year": year})
+        asked = len(github.requests)
+        await router.call_tool("s_contributions", {"year": 2024})  # pushed out by the later two
+        assert len(github.requests) == asked + 1
+        await router.call_tool("s_contributions", {"year": 2026})  # still held
+        assert len(github.requests) == asked + 1
+    finally:
+        await router.close()
+
+
+async def test_the_repository_list_is_fetched_once_for_every_tool_that_needs_it(router, github):
+    """Three calls in one round, concurrently: one listing, not three."""
+    await asyncio.gather(
+        router.call_tool("github_stats_repositories", {}),
+        router.call_tool("github_stats_languages", {}),
+        router.call_tool("github_stats_languages", {"repo": "site"}),
+    )
+    assert github.requests.count(f"GET /users/{OWNER}/repos") == 1
