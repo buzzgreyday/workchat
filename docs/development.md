@@ -31,6 +31,19 @@ rather than leaving it answering nothing.
 locally with `python -m app.build_skills` (from `backend/`) after editing the
 tags on any record, and commit the result.
 
+### GitHub in the chat, locally
+
+Off until `backend/.env` has `GITHUB_MCP_TOKEN` and `GITHUB_OWNER` — the same
+fine-grained, read-only token as production works
+([deployment.md](deployment.md#github-in-the-chat)). Restart the backend and its
+log says `Tool server connected` for `github_stats` and `github`. Without them
+both are skipped and the CV's tools work as before. Tests never reach GitHub:
+the statistics run against a fake, and the remote server is never started.
+
+The dev backend keeps its Python packages in an anonymous volume. After a
+change to `backend/pyproject.toml`, `docker compose up -d --build -V backend`
+replaces it; without `-V` the old packages stay and the new import fails.
+
 ## Branches
 
 Three tiers, and code moves one way through them:

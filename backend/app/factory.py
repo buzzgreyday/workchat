@@ -5,6 +5,7 @@ Separate from `main.py` so that importing the factory does not build an app —
 and therefore does not read the environment. `main.py` is the ASGI entrypoint
 and does build one; a test imports this module instead and builds its own.
 """
+import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -22,7 +23,9 @@ from app.routes.auth import router as auth_router
 from app.routes.chat import router as chat_router
 from app.routes.health import router as health_router
 from app.routes.session import router as session_router
+from app.services.chat import ModelTools
 from app.services.search import get_search
+from app.services.tools import load_tool_servers, open_tool_router
 
 
 @asynccontextmanager
@@ -37,8 +40,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # which is what turns a broken resources mount into a failed deploy instead
     # of a live site that denies everything it is asked.
     await get_search().load()
-    yield
-    logger.info("Stopping chat server.", extra={"app": app})
+    # After the index, which the CV's tools are built from. An optional server
+    # that does not answer is left out; the CV's own failing stops startup.
+    optional = await load_tool_servers(settings.tool_servers_path, os.environ)
+    tool_router = await open_tool_router(get_search(), optional)
+    app.state.model_tools = ModelTools(tool_router)
+    app.state.tool_results_budget = optional.budget
+    try:
+        yield
+    finally:
+        logger.info("Stopping chat server.", extra={"app": app})
+        await tool_router.close()
     logger.debug("Closing chat client.", extra={"client": get_openai_client()})
     await get_openai_client().close()
 

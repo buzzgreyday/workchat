@@ -161,4 +161,5 @@ def _context(grant: Grant, bearer: Bearer) -> TokenContext:
         version=bearer.version,
         session_id=str(bearer.session_id) if bearer.session_id else None,
         expires_at=grant.expires_at,
+        kind=grant.kind,
     )

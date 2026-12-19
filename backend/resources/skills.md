@@ -103,7 +103,9 @@ summary: Technical skills derived from experience and projects, plus spoken lang
 - **linux** — Custom iPodLinux Bootloader
 - **llm** — AI CV Chat Application
 - **loki** — Tracing and Distributed Logging
+- **mcp** — AI CV Chat Application
 - **mdx** — Personal Website (mringdal.com)
+- **model-context-protocol** — AI CV Chat Application
 - **monitoring** — Tracing and Distributed Logging
 - **mypy** — AI CV Chat Application
 - **observability** — Tracing and Distributed Logging

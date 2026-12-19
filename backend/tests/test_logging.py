@@ -23,11 +23,11 @@ def _record(**extra) -> logging.LogRecord:
 
 
 def test_formatter_renders_extra():
-    out = json.loads(JsonExtraFormatter().format(_record(usage={"used": 1}, tool="search_cv")))
+    out = json.loads(JsonExtraFormatter().format(_record(usage={"used": 1}, tool="search_entry_index")))
     assert out["msg"] == "hello"
     assert out["level"] == "INFO"
     assert out["usage"] == {"used": 1}
-    assert out["tool"] == "search_cv"
+    assert out["tool"] == "search_entry_index"
 
 
 def test_formatter_survives_unserializable_extra():

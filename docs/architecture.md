@@ -71,8 +71,13 @@ and six things were duplicated between them.
 
 While a hirer waits for the first word, the stream says what is happening:
 `{"type": "state", "code": "preprocessing"}` as it opens, `"composing"` before
-each model call, and `{"type": "thought", "code": "knowledge_lookup"}` before each
-tool. Codes rather than sentences, so the wording stays with the rest of the
+each model call, and a `thought` naming what a round of tool calls is waiting
+on — `knowledge_lookup` for the CV, `code_lookup` for GitHub, `stats_lookup` for
+its statistics, whatever the tool's server is configured to say. A round's calls
+run at once, so the line names the first, and moves to the first call still
+running whenever that is a different kind of lookup; announcing every call up
+front left it on the last one, whichever was actually slow.
+Codes rather than sentences, so the wording stays with the rest of the
 frontend's, and a fixed list, so what the model chose to search for never reaches
 the browser. Auth, the spend and the idempotency check finish before the stream
 opens, because they answer with real statuses; there is no frame for them. The
@@ -88,10 +93,131 @@ the instance and relied on the route building a fresh one per request.
 how the recorder knows what a turn did when it is aborted and the terminal event
 never arrives — the job the mutable attributes used to do.
 
-Searching the CV (`app/services/search.py`) imports no vendor SDK. What the model
-is shown and told about those results — the schemas, the JSON encoding, the
-prose steering it toward opening an entry rather than answering from a summary —
-is the adapter's, in `app/services/chat/tooling.py`.
+Everything an eval would notice is still an orderly sequence: the calls a model
+asks for in one round run at once, and their results go back in the order it
+asked for them.
+
+Tool results the model has already read go back to it within a budget
+(`services/chat/budget.py`), applied by the turn loop before every model call.
+The number is per kind of grant, from the `budget` section of
+`backend/tool-servers.json` — 40 000 characters for a link, 25 000 for a guest
+trial, which any stranger can open and which is a few questions long anyway.
+`answer()` picks the grant's number; the turn loop only ever sees one. "Already
+read" covers earlier turns and this turn's earlier rounds alike: one question
+that reads three files a round for five rounds is the same problem as a long
+conversation. Over the budget, the oldest are replaced with a line naming the
+tool, while every question, reply and call is kept. Dropping whole old turns
+instead would have lost the replies, and "as you said earlier" with them.
+
+Three details keep it from costing more than it saves:
+
+- **It trims well below the limit** — to `trim_to_fraction` of it, half by
+  default. Each trim rewrites early messages, and everything after a rewrite is
+  billed again because the provider's prompt cache keys on the unchanged
+  prefix; trimming only to just under the limit rewrote something every round.
+- **The last two rounds are spared**: the one just run, which the model has not
+  read and the call is for, and the one before, read only once. Without the
+  second, a file fetched, read and trimmed by the next round was fetched again,
+  and a turn spent its rounds re-reading.
+- **No budget may be smaller than one result.** Startup refuses a budget below
+  the largest `max_result_chars` any server declares, switched on or not, so a
+  single fetched file always fits.
+
+### Where the tools come from
+
+Every tool reaches the model over MCP, the CV's own included:
+
+```
+run_turn            the loop
+  └─ ModelTools     chat/model_tools.py — OpenAI's shapes: schemas, JSON arguments
+       └─ ToolProvider   the one contract the chat depends on
+            └─ ToolRouter     services/tools — public names, routing, a policy per server
+                 └─ one MCP session per server
+                      ├─ cv_entries     in this process, always: search_entry_index, read_entry_full
+                      ├─ github_stats   in this process, optional: repositories, languages, contributions
+                      └─ github         GitHub's hosted server, read-only, when configured
+```
+
+Nothing in `app/services/chat/` imports `mcp`, and nothing in
+`app/services/tools/` imports `openai`. `backend/tool-servers.json` lists the
+optional servers in two sections. A `remote` server is configuration, not code:
+its URL, its headers, which of its tools to offer, which values arguments may
+take, what each argument may look like, which search syntax to refuse, a cap on
+result size and the progress code to show — one the frontend has words for, or startup refuses it. Searches are
+kept to the owner by refusing syntax rather than reading it: parsing a query to
+decide whether it stayed in bounds lost to `-user:owner`, then to
+`NOT (user:owner)`, then to `user:owner OR anything`, so the operators that can
+widen a query (`OR`, `NOT`, `AND`, a leading `-`, brackets) are configured as
+refused patterns and what is left gets the owner's qualifier. An `in_process` server is code in this
+package, named in the registry in `in_process.py`, and its entry says only
+whether it is `enabled`, its options and its progress code. Each server parses
+its own options — the loader checks an entry by asking the server's kind, and
+knows no option names itself; switching one off
+is flipping that boolean, and its entry is still checked while it is off. The
+CV's server is in neither section and in no registry: it is not optional, so
+nothing in the file can name it. Any string may say `${VAR}`, so
+secrets and the owner's account come from the environment and the file names
+nobody. A server needing a variable that is unset is skipped, which is how
+GitHub is off by default; a file that cannot be read stops
+startup. The file is checked before its variables are, so a mistake in it fails
+in dev and CI, where no token is set, rather than on the first deploy that has
+one. The alternative — an environment variable per setting per server — was
+fine for one server and does not hold lists.
+
+`github_stats` exists because GitHub's own server reads and lists but never
+adds up, and a model totalling a list of numbers is a model getting them wrong.
+It calls GitHub's REST and GraphQL APIs with the same read-only token and hands
+back figures already counted — repositories, language shares, a year's
+contributions — cached for an hour by default. It reports public work only, and
+builds every total from public parts: GraphQL's headline totals count whatever
+the token can see, private repositories included if it can see them, so each
+figure is summed from the per-repository lists with private ones dropped. The
+one argument that names a repository is only looked up in the owner's own list,
+never put into a request, so `x/../../someone-else/project` has nothing to
+resolve to. Languages come from one GraphQL query per hundred repositories
+rather than a REST request each. Its REST and GraphQL addresses (separate, as
+GitHub Enterprise needs), cache time and size and request timeout are options
+in the file, with the defaults written out. Changing the REST address without
+the GraphQL one is refused: the default GraphQL address is github.com's, and an
+Enterprise token would be sent there. It asks for a *repository owner*, not a
+user, so an organisation's repositories count as a person's do.
+
+The CV server runs in-process over the SDK's in-memory transport. The index is
+built at startup and lives here; a separate container would add a network hop
+and a second thing to start in the right order, for nothing. Searching the CV
+(`app/services/search.py`) still imports no vendor SDK: what the model is shown
+and told about the results — the schemas, the JSON encoding, the prose steering
+it toward reading an entry rather than answering from a summary — is the
+server's, in `app/services/tools/cv_entries.py`.
+
+Servers connect at once, so startup waits for the slowest rather than the sum.
+An optional server that fails to connect or to list its tools is left out,
+logged, and tried again in the background on its own schedule — first after
+its `retry_seconds`, the wait doubling after each failure up to its
+`retry_max_seconds` — so an expensive server is not pulled along by a cheap
+one's interval, and one that is down for good is asked ever more rarely. When
+it answers, its tools join the list, and the schemas the model is sent are rebuilt
+because the router's revision moved. The CV server failing stops startup, as an
+empty corpus does. Each server's patience — handshake timeout, call timeout,
+retry interval — is its `connection` block in the file, and the call timeout
+holds in-process as much as over the network. A failure is read as one of
+three kinds. *Unreachable* — a connect timeout — marks the connection broken,
+so a server gone dark fails calls at once rather than making each wait. *Slow*
+— a read timeout — is that call's failure, and the session other hirers' calls
+share is left alone. *Broken* — a closed stream, a reset, a read or write
+error, DNS, TLS — ends the session and the call is retried once on a fresh
+one. A server's own error is that call's too. A server whose reconnect fails is left alone for `retry_seconds`, so a GitHub outage costs a
+hirer one failed lookup rather than a timeout per tool. A tool whose arguments
+the policy cannot see — a search whose query is not called `query` — is not
+offered at all, and a server's instructions ride on one of its tools rather
+than all of them, since every description is resent with every model call. A
+`repo` or `path` with `..` in it is refused by the policy's argument patterns:
+the owner check sees the right owner, and the server resolves the path to
+someone else's repository. Closing a connection is final — a call still running
+as the application stops does not reconnect it. Each session lives in a task of
+its own, because the SDK's client holds a task group that must be left from the
+task that entered it — and a reconnect starts from whichever request noticed.
+The reasoning behind each of these is in the `app/services/tools/` docstrings.
 
 Where the records come from is a third thing again, in `app/services/indexing.py`:
 the backend scans `backend/resources/` at startup, parses each file's frontmatter

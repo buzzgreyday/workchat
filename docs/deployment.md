@@ -191,6 +191,72 @@ address, and for how long, is in [privacy.md](privacy.md#guest-trials).
 To turn trials off again, unset `TRIAL_ENABLED` and restart the backend; the
 endpoints answer 404 and the chat goes back to asking for a link.
 
+## GitHub in the chat
+
+Off until you give it a token and an owner. The chat can then read your public
+repositories — files, commits, code search — to show the code behind something
+the CV says, and answer with statistics about them: repositories, language
+shares, a year's contributions. Reading goes through GitHub's hosted MCP server;
+the statistics are counted inside the backend. Nothing new runs on the host.
+
+1. Create a **fine-grained** personal access token at
+   github.com → Settings → Developer settings: resource owner yourself,
+   **Public repositories (read-only)**, no other permissions, an expiry you will
+   remember to renew.
+2. In `backend/.env`:
+   ```
+   GITHUB_MCP_TOKEN=github_pat_…
+   GITHUB_OWNER=your-github-handle
+   ```
+   `GITHUB_OWNER` is the only account whose repositories the chat may read or
+   search. Nothing in the repository names one, so a fork reads its own
+   owner's code and never the author's.
+3. `docker compose -f docker-compose.prod.yaml up -d backend`. The log says
+   `Tool server connected` twice, for `github_stats` and `github`, with their
+   tools listed; without the token or the owner both say `Tool server skipped`.
+
+What it may read is in `backend/tool-servers.json`: which tools, and how long a
+result may be. The statistics are under `in_process.github_stats`; set its
+`enabled` to `false` to keep reading code but drop the statistics. Both share
+the one token. Its `options` also hold the REST and GraphQL addresses (both
+change for GitHub Enterprise: `…/api/v3` and `…/api/graphql`; setting the first
+without the second stops startup, since the default would send the token to
+github.com), how long and how many results are cached, and the request
+timeout; a wrong value stops startup with the option named. Each server's
+`connection` block sets how long it may take to connect and to answer one call,
+how soon it is retried while unreachable, and how far that backs off
+(`retry_max_seconds`). Any string there may say `${VAR}` and is filled from the
+environment, which is how the owner gets in. `TOOL_SERVERS_PATH` points at a
+different file. The file is part
+of the image, so changing it takes a rebuild — which a deploy does anyway.
+
+If GitHub is down at startup the backend starts without it, says so in the
+log, and keeps trying — after `retry_seconds` (30 by default), then backing off
+to at most `retry_max_seconds` (600); the log says `Tool server connected` when
+it comes back, and no restart is needed. What reaches GitHub is in
+[privacy.md](privacy.md#github).
+
+### How much tool output a conversation keeps
+
+Tool results the model has already read — files, search results, statistics,
+from earlier turns or this question's earlier rounds — go back to it within a
+budget set per kind of grant, in the `budget` section of
+`backend/tool-servers.json`:
+
+```json
+"budget": { "tool_results_chars": { "link": 40000, "trial": 25000 }, "trim_to_fraction": 0.5 }
+```
+
+Over it, the oldest are replaced with a short note — down to `trim_to_fraction`
+of the budget, so it happens rarely — and the model fetches again if it needs
+them; the last two rounds of a question always go in whole. Lower a number to
+cut the cost of long conversations, but not below the largest
+`max_result_chars` a server declares: startup refuses that, since one fetched
+result could then never stay. `trial` falls back to `link` if left out.
+`TOOL_RESULTS_BUDGET`, from before this section existed, stops startup if set. To change it without a
+rebuild, write `"link": "${LINK_TOOL_BUDGET}"` and set that in `backend/.env` —
+a budget whose variable is unset stops startup rather than guessing.
+
 ## Read what hirers asked
 
 Chat turns are stored in Postgres and read through the admin API, using the same

@@ -11,7 +11,8 @@ Everything a turn accumulates lives in locals. There is no instance, so a second
 call cannot inherit the first one's tool counts, reply or messages.
 """
 
-from collections.abc import AsyncIterator
+import asyncio
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -35,8 +36,9 @@ from app.services.chat.events import (
     TurnEvent,
     TurnFinished,
 )
+from app.services.chat.budget import ResultsBudget, fit_tool_results
 from app.services.chat.prompt import strip_system
-from app.services.chat.tooling import ChatTooling, ToolCall, ToolCallFunction
+from app.services.chat.model_tools import ModelTools, ToolCall, ToolCallFunction
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,12 +64,13 @@ class ChatModel:
 
 async def run_turn(
     client: AsyncOpenAI,
-    tooling: ChatTooling,
+    tools: ModelTools,
     messages: list[ChatCompletionMessageParam],
     usage: Usage,
     *,
     model: ChatModel,
     max_rounds: int = MAX_TOOL_ROUNDS,
+    tool_results_budget: ResultsBudget | None = None,
 ) -> AsyncIterator[TurnEvent]:
     """
     Yields the reply as it is written, then one TurnFinished.
@@ -75,12 +78,24 @@ async def run_turn(
     `messages` is mutated as the turn proceeds — tool calls and their results
     have to be in the list the next round sends — and handed back on the
     terminal event with the system prompt stripped.
+
+    Before every model call, the tool results the model has already read — in
+    earlier turns, and in this turn's earlier rounds — are fitted to
+    `tool_results_budget` (services/chat/budget.py). Two rounds are spared: the
+    one just run, which the model has not read yet and the call is for, and the
+    one before it, read only once. Without the second, a result fetched, read
+    and trimmed by the next round could be fetched again, trimmed again, and
+    the turn would spend its rounds re-reading. None leaves every result as it is.
     """
     reply = ""
+    # Where each round's messages began, the history counting as the first.
+    # Fitting stops at the second-to-last, sparing the last two rounds.
+    round_starts = [len(messages)]
 
     for _ in range(max_rounds):
+        _fit_read_results(messages, _spared_from(round_starts), tool_results_budget)
         round_ = _Round()
-        async for event in round_.run(client, tooling, model, messages):
+        async for event in round_.run(client, tools, model, messages):
             yield event
         reply += round_.content
 
@@ -89,8 +104,9 @@ async def run_turn(
             break
 
         calls = _assemble(round_.pending)
+        round_starts.append(len(messages))
         messages.append(_assistant_tool_call_message(round_.content, calls))
-        async for event in _run_tools(tooling, calls, messages):
+        async for event in _run_tools(tools, calls, messages):
             yield event
     else:
         # The budget ran out with the model still asking for tools. Ending
@@ -99,8 +115,9 @@ async def run_turn(
         # with tools switched off turns the cap into a thinner answer built
         # from what was already fetched.
         logger.warning("Tool-call rounds exhausted without a final reply", extra={"max_rounds": max_rounds})
+        _fit_read_results(messages, _spared_from(round_starts), tool_results_budget)
         round_ = _Round()
-        async for event in round_.run(client, tooling, model, messages, tool_choice="none"):
+        async for event in round_.run(client, tools, model, messages, tool_choice="none"):
             yield event
         reply += round_.content
         _append_assistant(messages, round_.content)
@@ -130,7 +147,7 @@ class _Round:
     async def run(
         self,
         client: AsyncOpenAI,
-        tooling: ChatTooling,
+        tools: ModelTools,
         model: ChatModel,
         messages: list[ChatCompletionMessageParam],
         **options: Any,
@@ -139,7 +156,7 @@ class _Round:
         response = await client.chat.completions.create(
             **model.call_options(),
             messages=messages,
-            tools=await tooling.schemas(),
+            tools=tools.schemas(),
             stream=True,
             **options,
         )
@@ -188,26 +205,80 @@ def _assemble(pending: dict[int, dict[str, Any]]) -> list[ToolCall]:
 
 
 async def _run_tools(
-    tooling: ChatTooling, calls: list[ToolCall], messages: list[ChatCompletionMessageParam]
+    tools: ModelTools, calls: list[ToolCall], messages: list[ChatCompletionMessageParam]
 ) -> AsyncIterator[TurnEvent]:
-    """Run each call and append its result where the next round will see it."""
+    """
+    Run a round's calls at once, and append their results in the order asked.
+
+    Concurrently, because a model that asks for three entries in one round is
+    asking for three independent reads, and a remote one can take a second
+    each. The results still go into `messages` in the model's order, which is
+    the order its `tool_calls` listed them in.
+
+    The progress line says what the round is still waiting on. Announcing every
+    call before any ran left the line on whichever came last — "Reading the
+    code on GitHub…" while the CV search was the slow one — so the first call
+    is announced, and each time a call finishes the line moves to the first
+    one still running, if that is a different kind of lookup.
+    """
     for call in calls:
         if not call.is_runnable:
             # Incomplete across the chunks that carried it. Sending a tool
             # message with a null id is rejected by the next request, so the
             # turn is better off without it.
             logger.warning("Dropping an incomplete tool call", extra={"name": call.function.name})
-            continue
+    runnable = [call for call in calls if call.is_runnable]
+    if not runnable:
+        return
+
+    for call in runnable:
         logger.info("Running a tool for the model", extra={"tool": call.function.name})
-        yield ToolStarted(name=call.function.name)
-        result = await tooling.run(call.function.name, call.function.arguments)
+    tasks = [asyncio.ensure_future(tools.run(call.function.name, call.function.arguments)) for call in runnable]
+    showing = tools.progress_code(runnable[0].function.name)
+    yield ToolStarted(name=runnable[0].function.name, progress_code=showing)
+
+    try:
+        pending: set[asyncio.Future[str]] = set(tasks)
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for call, task in zip(runnable, tasks):
+                if task in done:
+                    yield ToolInvoked(name=call.function.name)
+            waiting_on = _first_still_running(runnable, tasks)
+            if waiting_on is not None and tools.progress_code(waiting_on.function.name) != showing:
+                showing = tools.progress_code(waiting_on.function.name)
+                yield ToolStarted(name=waiting_on.function.name, progress_code=showing)
+    finally:
+        # A client hanging up closes this generator mid-round; the calls it
+        # left running are not anybody's any more.
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    for call, task in zip(runnable, tasks):
         tool_message: ChatCompletionToolMessageParam = {
             "role": "tool",
             "tool_call_id": cast(str, call.id),
-            "content": result,
+            "content": task.result(),
         }
         messages.append(tool_message)
-        yield ToolInvoked(name=call.function.name)
+
+
+def _spared_from(round_starts: Sequence[int]) -> int:
+    """Where the last two rounds begin: everything before is open to fitting."""
+    return round_starts[max(0, len(round_starts) - 2)]
+
+
+def _fit_read_results(messages: list[ChatCompletionMessageParam], until: int, budget: ResultsBudget | None) -> None:
+    """Fit the tool results before `until` to `budget`, in place."""
+    if budget is None:
+        return
+    read = cast(list[dict[str, Any]], messages[:until])
+    messages[:until] = cast(list[ChatCompletionMessageParam], fit_tool_results(read, budget))
+
+
+def _first_still_running(calls: Sequence[ToolCall], tasks: Sequence[asyncio.Future[str]]) -> ToolCall | None:
+    return next((call for call, task in zip(calls, tasks) if not task.done()), None)
 
 
 def _append_assistant(messages: list[ChatCompletionMessageParam], content: str) -> None:

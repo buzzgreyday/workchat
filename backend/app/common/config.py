@@ -109,6 +109,10 @@ class Settings:
     resources_dir: Path
     system_prompt_path: Path
     system_prompt: str
+    # The remote tool servers to connect at startup (services/tools/config.py).
+    # Only the path is a setting; the file is read in the lifespan, asynchronously,
+    # by the package that knows what it means.
+    tool_servers_path: Path
 
     # --- modes ---
     dev_mode: bool
@@ -248,6 +252,7 @@ class Settings:
         """
         load_dotenv(BACKEND_DIR / ".env")
 
+        _refuse_retired_settings()
         dev_mode = env_bool("DEV_MODE", default=False)
         # Resolved rather than taken as given: CVSearch guards traversal by asking
         # whether this directory is among a path's resolved parents, and a path
@@ -274,6 +279,9 @@ class Settings:
             resources_dir=resources_dir,
             system_prompt_path=system_prompt_path,
             system_prompt=cls._read_system_prompt(system_prompt_path),
+            tool_servers_path=Path(
+                os.environ.get("TOOL_SERVERS_PATH") or (BACKEND_DIR / "tool-servers.json")
+            ),
             dev_mode=dev_mode,
             log_chat_content=env_bool("LOG_CHAT_CONTENT", default=False),
             sql_echo=env_bool("SQL_ECHO", default=False),
@@ -346,6 +354,21 @@ def _reasoning_effort(model: str, named: bool) -> str | None:
             f"or empty for none; got {raw!r}"
         )
     return effort
+
+
+# Settings that used to be read here and are now somewhere else, with where.
+# Ignored, one would quietly stop meaning anything; refused, the deploy that
+# still sets it says so and says where it went.
+RETIRED_SETTINGS = {
+    "TOOL_RESULTS_BUDGET": "the 'budget' section of backend/tool-servers.json",
+    "HISTORY_TOOL_RESULTS_BUDGET": "the 'budget' section of backend/tool-servers.json",
+}
+
+
+def _refuse_retired_settings() -> None:
+    for name, moved_to in RETIRED_SETTINGS.items():
+        if os.environ.get(name):
+            raise ValueError(f"{name} is no longer read; it is set in {moved_to}. Remove it from the environment.")
 
 
 def _derive(secret: str, label: str) -> str:

@@ -24,11 +24,14 @@ from app.common.config import get_settings
 from app.common.db import Base, get_db, get_session_factory, transaction
 from app.factory import create_app
 from app.openai.client import get_openai_client
+from app.routes.chat import get_model_tools, get_tool_results_budget
+from app.services.chat import ModelTools
 from app.services.search import get_search
+from app.services.tools import ToolResultsBudget, open_tool_router
 
 _TEST_RESOURCES = Path(tempfile.mkdtemp(prefix="cv-test-"))
 (_TEST_RESOURCES / "system-prompt.md").write_text("test system prompt")
-# One real record rather than an empty corpus. ChatTooling.schemas() builds the
+# One real record rather than an empty corpus. The CV tool server builds the
 # tag enum from the index and every chat turn calls it, so a corpus with nothing
 # in it would 500 each of those tests for a reason that has nothing to do with
 # what they assert.
@@ -172,7 +175,23 @@ def openai_mock():
 
 
 @pytest.fixture
-async def client(app, session_maker, openai_mock):
+async def model_tools():
+    """
+    The CV's tools, connected as the lifespan connects them, and no remote
+    server: a test never reaches the network for a tool.
+
+    A fixture, because the ASGI transport the client drives does not run the
+    lifespan, and the route reads the tools the lifespan would have built.
+    """
+    router = await open_tool_router(get_search())
+    try:
+        yield ModelTools(router)
+    finally:
+        await router.close()
+
+
+@pytest.fixture
+async def client(app, session_maker, openai_mock, model_tools):
     # Bound to the test engine, but through the same `transaction` helper the
     # real get_db uses — so a request here commits and rolls back exactly as it
     # does in production, rather than testing a looser definition of one.
@@ -187,6 +206,8 @@ async def client(app, session_maker, openai_mock):
     # every persistence assertion fails for the wrong reason.
     app.dependency_overrides[get_session_factory] = lambda: session_maker
     app.dependency_overrides[get_openai_client] = lambda: openai_mock
+    app.dependency_overrides[get_model_tools] = lambda: model_tools
+    app.dependency_overrides[get_tool_results_budget] = lambda: ToolResultsBudget()
     try:
         async with httpx.AsyncClient(
             transport=ASGITransport(app=app),
