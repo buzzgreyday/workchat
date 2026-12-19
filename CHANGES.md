@@ -7,6 +7,51 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.17.0] - 2026-12-19
+
+### Added
+
+- **The chat can show the code behind the CV.** It reads the owner's public
+  GitHub repositories through GitHub's hosted MCP server: files, commits,
+  code search. Read-only, and held to the owner's repositories on this side
+  too: an argument that could reach another account (`..` in a path, another
+  owner) and search syntax that could widen a query (`OR`, `NOT`, a leading
+  `-`, brackets) are refused before a call leaves the backend. The token is
+  the boundary; the limits keep the model on the owner's work.
+- **It answers questions about GitHub activity with figures.** A statistics
+  server inside the backend counts repositories, language shares and a year's
+  contributions, and hands the model totals, so it reports a number rather
+  than adding up a list, which models get wrong. Every total is summed from
+  public repositories, so a token that can see more discloses nothing
+  private.
+- Two progress lines: "Reading the code on GitHub…" and "Counting up the
+  GitHub numbers…".
+- `GITHUB_MCP_TOKEN` and `GITHUB_OWNER` in `backend/.env`. Both GitHub servers
+  are off until both are set.
+
+### Changed
+
+- **Every tool reaches the model over MCP.** The CV's own tools are an MCP
+  server in the backend's own process, always on; the optional ones, and every
+  limit on them, are declared in `backend/tool-servers.json`, with secrets and
+  the owner's account as `${VAR}`. Adding a tool was a new branch in an
+  `if name == …` chain; it is now a server in a file. A mistake in the file
+  stops startup, even in a section that is switched off.
+- **The CV's tools are `search_entry_index` and `read_entry_full`**, which
+  were `search_cv` and `get_full_entry`. The system prompt, which is not in
+  the repository, has to use the new names.
+- **Tool output resent to the model has a budget**, set per kind of grant: a
+  link 40 000 characters, a guest trial 25 000. Over it, the oldest results
+  become a line naming the tool, trimmed well below the limit so the rewrite
+  that misses the prompt cache happens rarely; questions, replies and the
+  last two rounds of a question are always kept. Every result was resent on
+  every later call, so a long conversation about code grew without bound.
+- A round's tool calls run at once, and the progress line names what the
+  round is still waiting on.
+- An optional server that cannot be reached at startup is retried in the
+  background, backing off, and joins when it answers; the CV's own failing
+  stops startup, as an empty corpus does.
+
 ## [0.16.1] - 2026-11-08
 
 ### Fixed
