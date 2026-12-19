@@ -36,7 +36,7 @@ from app.services.chat.events import (
     TurnEvent,
     TurnFinished,
 )
-from app.services.chat.budget import fit_tool_results
+from app.services.chat.budget import ResultsBudget, fit_tool_results
 from app.services.chat.prompt import strip_system
 from app.services.chat.model_tools import ModelTools, ToolCall, ToolCallFunction
 
@@ -70,7 +70,7 @@ async def run_turn(
     *,
     model: ChatModel,
     max_rounds: int = MAX_TOOL_ROUNDS,
-    tool_results_budget: int | None = None,
+    tool_results_budget: ResultsBudget | None = None,
 ) -> AsyncIterator[TurnEvent]:
     """
     Yields the reply as it is written, then one TurnFinished.
@@ -81,16 +81,19 @@ async def run_turn(
 
     Before every model call, the tool results the model has already read — in
     earlier turns, and in this turn's earlier rounds — are fitted to
-    `tool_results_budget` (services/chat/budget.py). The ones it has not read
-    yet, from the round just run, always go in whole: they are what the call
-    is for. None leaves every result as it is.
+    `tool_results_budget` (services/chat/budget.py). Two rounds are spared: the
+    one just run, which the model has not read yet and the call is for, and the
+    one before it, read only once. Without the second, a result fetched, read
+    and trimmed by the next round could be fetched again, trimmed again, and
+    the turn would spend its rounds re-reading. None leaves every result as it is.
     """
     reply = ""
-    # Everything before this index the model has already been sent.
-    read_until = len(messages)
+    # Where each round's messages began, the history counting as the first.
+    # Fitting stops at the second-to-last, sparing the last two rounds.
+    round_starts = [len(messages)]
 
     for _ in range(max_rounds):
-        _fit_read_results(messages, read_until, tool_results_budget)
+        _fit_read_results(messages, _spared_from(round_starts), tool_results_budget)
         round_ = _Round()
         async for event in round_.run(client, tools, model, messages):
             yield event
@@ -101,8 +104,8 @@ async def run_turn(
             break
 
         calls = _assemble(round_.pending)
+        round_starts.append(len(messages))
         messages.append(_assistant_tool_call_message(round_.content, calls))
-        read_until = len(messages)
         async for event in _run_tools(tools, calls, messages):
             yield event
     else:
@@ -112,7 +115,7 @@ async def run_turn(
         # with tools switched off turns the cap into a thinner answer built
         # from what was already fetched.
         logger.warning("Tool-call rounds exhausted without a final reply", extra={"max_rounds": max_rounds})
-        _fit_read_results(messages, read_until, tool_results_budget)
+        _fit_read_results(messages, _spared_from(round_starts), tool_results_budget)
         round_ = _Round()
         async for event in round_.run(client, tools, model, messages, tool_choice="none"):
             yield event
@@ -261,12 +264,17 @@ async def _run_tools(
         messages.append(tool_message)
 
 
-def _fit_read_results(messages: list[ChatCompletionMessageParam], read_until: int, budget: int | None) -> None:
-    """Fit the tool results before `read_until` — the ones already read — to `budget`, in place."""
+def _spared_from(round_starts: Sequence[int]) -> int:
+    """Where the last two rounds begin: everything before is open to fitting."""
+    return round_starts[max(0, len(round_starts) - 2)]
+
+
+def _fit_read_results(messages: list[ChatCompletionMessageParam], until: int, budget: ResultsBudget | None) -> None:
+    """Fit the tool results before `until` to `budget`, in place."""
     if budget is None:
         return
-    read = cast(list[dict[str, Any]], messages[:read_until])
-    messages[:read_until] = cast(list[ChatCompletionMessageParam], fit_tool_results(read, budget))
+    read = cast(list[dict[str, Any]], messages[:until])
+    messages[:until] = cast(list[ChatCompletionMessageParam], fit_tool_results(read, budget))
 
 
 def _first_still_running(calls: Sequence[ToolCall], tasks: Sequence[asyncio.Future[str]]) -> ToolCall | None:

@@ -12,6 +12,7 @@ import pytest
 from app.common.config import get_settings
 from app.common.models import ChatRequest, TokenContext, Usage
 from app.services import chat
+from app.services.chat.budget import ResultsBudget
 from app.services.chat.events import TurnFinished
 from app.services.tools import ToolResultsBudget
 
@@ -22,7 +23,7 @@ class RecordingTurn:
     """Stands in for `run_turn`: notes the budget it was given, then finishes."""
 
     def __init__(self) -> None:
-        self.budgets: list[int | None] = []
+        self.budgets: list[ResultsBudget | None] = []
 
     async def __call__(self, *args, tool_results_budget=None, **kwargs):
         self.budgets.append(tool_results_budget)
@@ -50,4 +51,4 @@ async def test_a_turn_runs_under_its_grant_s_budget(monkeypatch, kind, expected)
     )
     async for _ in events:
         pass
-    assert turn.budgets == [expected]
+    assert turn.budgets == [ResultsBudget(limit_chars=expected, trim_to_chars=expected // 2)]

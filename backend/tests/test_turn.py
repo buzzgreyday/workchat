@@ -13,6 +13,7 @@ import pytest
 from app.common.config import MAX_TOOL_ROUNDS
 from app.common.models import Usage
 from app.services.chat.events import RoundFinished, TokenProduced, ToolInvoked, ToolStarted, TurnFinished
+from app.services.chat.budget import ResultsBudget
 from app.services.chat.turn import ChatModel, run_turn
 from tests.conftest import stream_of
 
@@ -320,16 +321,18 @@ class RecordingModel:
 
 async def test_results_already_read_in_this_turn_are_fitted_to_the_budget():
     """One question reading big results round after round must not grow without bound."""
-    model = RecordingModel(wants_tools(), wants_tools(), stream_of("answered"))
+    model = RecordingModel(wants_tools(), wants_tools(), wants_tools(), stream_of("answered"))
     client = MagicMock()
     client.chat.completions.create = model
+    budget = ResultsBudget(limit_chars=500, trim_to_chars=500)
 
-    await collect(run_turn(client, BigResultTools(), [], USAGE, model=MODEL, tool_results_budget=500))
+    await collect(run_turn(client, BigResultTools(), [], USAGE, model=MODEL, tool_results_budget=budget))
 
-    first_result, second_result = 1, 3  # [call, result, call, result] in the third call
-    # The second call had not read the first round yet, so it went in whole.
-    assert model.sent[1][first_result]["content"] == "x" * 1000
-    # By the third call it had been read, and on its own it is over budget.
-    assert model.sent[2][first_result]["content"].startswith("[An earlier result of")
-    # The round just run has not been read yet: it goes in whole.
-    assert model.sent[2][second_result]["content"] == "x" * 1000
+    first, second, third = 1, 3, 5  # [call, result] per round
+    # Call 3: round 1 has been read once — spared — and round 2 not at all.
+    assert model.sent[2][first]["content"] == "x" * 1000
+    # Call 4: round 1 has been read twice and is trimmed; round 2, read once,
+    # and round 3, unread, go in whole.
+    assert model.sent[3][first]["content"].startswith("[An earlier result of")
+    assert model.sent[3][second]["content"] == "x" * 1000
+    assert model.sent[3][third]["content"] == "x" * 1000

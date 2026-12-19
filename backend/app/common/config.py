@@ -252,6 +252,7 @@ class Settings:
         """
         load_dotenv(BACKEND_DIR / ".env")
 
+        _refuse_retired_settings()
         dev_mode = env_bool("DEV_MODE", default=False)
         # Resolved rather than taken as given: CVSearch guards traversal by asking
         # whether this directory is among a path's resolved parents, and a path
@@ -353,6 +354,21 @@ def _reasoning_effort(model: str, named: bool) -> str | None:
             f"or empty for none; got {raw!r}"
         )
     return effort
+
+
+# Settings that used to be read here and are now somewhere else, with where.
+# Ignored, one would quietly stop meaning anything; refused, the deploy that
+# still sets it says so and says where it went.
+RETIRED_SETTINGS = {
+    "TOOL_RESULTS_BUDGET": "the 'budget' section of backend/tool-servers.json",
+    "HISTORY_TOOL_RESULTS_BUDGET": "the 'budget' section of backend/tool-servers.json",
+}
+
+
+def _refuse_retired_settings() -> None:
+    for name, moved_to in RETIRED_SETTINGS.items():
+        if os.environ.get(name):
+            raise ValueError(f"{name} is no longer read; it is set in {moved_to}. Remove it from the environment.")
 
 
 def _derive(secret: str, label: str) -> str:

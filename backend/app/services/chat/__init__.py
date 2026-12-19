@@ -33,6 +33,7 @@ from app.services.chat import history as signed_history
 from app.services.chat.prompt import build_messages
 from app.services.chat.recording import record_question, recorded
 from app.services.chat.model_tools import ModelTools
+from app.services.chat.budget import ResultsBudget
 from app.services.chat.turn import ChatModel, run_turn
 from app.services.tools import ToolResultsBudget
 
@@ -121,7 +122,9 @@ async def answer(
                 max=token.max_queries,
             ),
             model=model,
-            tool_results_budget=tool_results_budget.for_grant(token.kind),
+            tool_results_budget=ResultsBudget.of(
+                tool_results_budget.for_grant(token.kind), tool_results_budget.trim_to_fraction
+            ),
         ),
         transcripts=transcripts,
         token=token,

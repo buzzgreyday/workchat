@@ -6,6 +6,8 @@ The second server is a real MCP server in this process, so every call crosses
 the same client and session a remote one would.
 """
 import asyncio
+import socket
+import ssl
 from contextlib import AsyncExitStack
 from typing import Any
 
@@ -91,8 +93,8 @@ class RefusesToListConnection(InProcessConnection):
 class ComesBackLater(InProcessConnection):
     """Unreachable for its first `down_for` attempts, then an ordinary server."""
 
-    def __init__(self, server, down_for: int) -> None:
-        super().__init__(server, ConnectionSettings(retry_seconds=0.05))
+    def __init__(self, server, down_for: int, settings: ConnectionSettings | None = None) -> None:
+        super().__init__(server, settings or ConnectionSettings(retry_seconds=0.05))
         self.down_for = down_for
         self.attempts = 0
 
@@ -365,6 +367,31 @@ def test_only_a_broken_connection_counts_as_one():
     assert not is_broken_connection(TimeoutError())
     assert not is_broken_connection(httpx2.ReadTimeout("slow"))
     assert is_broken_connection(httpx2.ConnectError("refused"))
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        httpx2.ConnectTimeout("dark"),        # unreachable: mark it down, don't make every call wait
+        httpx2.PoolTimeout("dark"),
+        httpx2.ReadError("server restarted"),  # the stream died mid-call
+        httpx2.WriteError("reset"),
+        socket.gaierror("dns"),                # an OSError, not a ConnectionError
+        ssl.SSLError("tls"),
+        ExceptionGroup("wrapped", [httpx2.ReadError("x")]),
+    ],
+)
+def test_a_dead_or_unreachable_transport_is_a_broken_connection(exc):
+    from app.services.tools.connection import is_broken_connection
+
+    assert is_broken_connection(exc)
+
+
+@pytest.mark.parametrize("exc", [httpx2.ReadTimeout("slow"), httpx2.WriteTimeout("slow"), TimeoutError()])
+def test_a_slow_answer_is_one_call_s_failure(exc):
+    from app.services.tools.connection import is_broken_connection
+
+    assert not is_broken_connection(exc)
     assert not is_broken_connection(MCPError(code=-32000, message="rate limited"))
 
 
@@ -411,3 +438,25 @@ async def test_an_in_process_call_is_held_to_the_call_timeout():
         assert outcome.is_error
     finally:
         await router.close()
+
+
+
+async def test_each_waiting_server_keeps_its_own_schedule_and_backs_off(corpus):
+    """A slow-to-retry server is not pulled along by a quick one, and neither is asked for ever at one pace."""
+    quick = ComesBackLater(EchoServer().server, down_for=10_000,
+                           settings=ConnectionSettings(retry_seconds=0.05, retry_max_seconds=10))
+    patient = ComesBackLater(EchoServer().server, down_for=10_000,
+                             settings=ConnectionSettings(retry_seconds=5, retry_max_seconds=10))
+    router = ToolRouter()
+    await router.start([
+        cv_tool_server(corpus),
+        echo_server(EchoServer(), connection=quick),
+        echo_server(EchoServer(), connection=patient, prefix="patient_"),
+    ])
+    try:
+        await asyncio.sleep(0.5)
+    finally:
+        await router.close()
+    assert patient.attempts == 1  # startup only: its 5 s have not come round
+    # Retries after 0.05, then 0.1, 0.2 more: backing off, not ten at a flat 0.05.
+    assert 3 <= quick.attempts <= 5

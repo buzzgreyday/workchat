@@ -53,6 +53,10 @@ REPOSITORIES_TOOL = "repositories"
 LANGUAGES_TOOL = "languages"
 CONTRIBUTIONS_TOOL = "contributions"
 
+# github.com's own addresses: the defaults, and what GitHub Enterprise replaces.
+GITHUB_API_URL = "https://api.github.com"
+GITHUB_GRAPHQL_URL = "https://api.github.com/graphql"
+
 # GraphQL's own ceiling on repositories per contribution list. A fact of the
 # API, not a setting: reaching it means the breakdown may be missing some.
 MAX_REPOSITORIES = 100
@@ -65,7 +69,7 @@ _NOT_A_YEAR = "not a year"
 
 _LANGUAGES_QUERY = """
 query($login: String!, $after: String) {
-  user(login: $login) {
+  repositoryOwner(login: $login) {
     repositories(first: 100, after: $after, ownerAffiliations: OWNER, privacy: PUBLIC) {
       pageInfo { hasNextPage endCursor }
       nodes {
@@ -134,10 +138,12 @@ class GitHubStatsSettings:
 
     owner: str
     token: str
-    api_url: str = "https://api.github.com"
+    api_url: str = GITHUB_API_URL
     # Its own option rather than derived from api_url: on GitHub Enterprise
     # REST is at /api/v3 and GraphQL at /api/graphql, a sibling, not a child.
-    graphql_url: str = "https://api.github.com/graphql"
+    # Changing api_url without it is refused (`from_options`), because the
+    # default would send the Enterprise token to github.com.
+    graphql_url: str = GITHUB_GRAPHQL_URL
     cache_seconds: int = 60 * 60
     cache_entries: int = 64
     request_timeout_seconds: float = 15.0
@@ -174,6 +180,16 @@ class GitHubStatsSettings:
                 if not isinstance(value, str) or not value.startswith("https://"):
                     raise ValueError(f"'{name}' must be an https:// address")
                 settings[name] = value.rstrip("/")
+        if (
+            "api_url" in settings
+            and not _unresolved(settings["api_url"])
+            and settings["api_url"] != GITHUB_API_URL
+            and "graphql_url" not in settings
+        ):
+            raise ValueError(
+                "'graphql_url' must be set when 'api_url' is: left at its default it is "
+                "github.com's, and the token would be sent there"
+            )
         return cls(**settings)
 
 
@@ -329,7 +345,10 @@ class GitHubStatsServer:
         )
         user = data.get("user")
         if not user:
-            raise GitHubError(f"GitHub has no user '{self._settings.owner}'")
+            # Contributions are a person's: an organisation has none to count.
+            raise GitHubError(
+                f"'{self._settings.owner}' is not a person's account, so it has no contributions to count"
+            )
         collection = user["contributionsCollection"]
 
         by_kind = {kind: _public(collection[field]) for kind, field in _CONTRIBUTION_KINDS.items()}
@@ -408,10 +427,13 @@ class GitHubStatsServer:
         after: str | None = None
         while True:
             data = await self._graphql(_LANGUAGES_QUERY, {"login": self._settings.owner, "after": after})
-            user = data.get("user")
-            if not user:
-                raise GitHubError(f"GitHub has no user '{self._settings.owner}'")
-            repositories = user["repositories"]
+            # repositoryOwner, not user: a person's account and an organisation
+            # both have repositories, and the REST list the other tools use
+            # answers for either.
+            owner = data.get("repositoryOwner")
+            if not owner:
+                raise GitHubError(f"GitHub has no account '{self._settings.owner}'")
+            repositories = owner["repositories"]
             for node in repositories["nodes"]:
                 languages = {edge["node"]["name"]: edge["size"] for edge in node["languages"]["edges"]}
                 found[node["name"].lower()] = _RepositoryLanguages(node["name"], node["isFork"], languages)

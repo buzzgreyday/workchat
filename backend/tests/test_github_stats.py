@@ -80,7 +80,7 @@ class FakeGitHub:
         }
         return {
             "data": {
-                "user": {
+                "repositoryOwner": {
                     "repositories": {
                         "pageInfo": {"hasNextPage": False, "endCursor": None},
                         "nodes": [
@@ -308,7 +308,8 @@ def test_settings_take_their_defaults_from_one_place():
         {"owner": OWNER},
         {"owner": OWNER, "token": "t", "colour": "blue"},
         {"owner": OWNER, "token": "t", "cache_seconds": 0},
-        {"owner": OWNER, "token": "t", "concurrent_requests": True},
+        {"owner": OWNER, "token": "t", "cache_entries": True},
+        {"owner": OWNER, "token": "t", "cache_seconds": True},
         {"owner": OWNER, "token": "t", "request_timeout_seconds": "fast"},
         {"owner": OWNER, "token": "t", "api_url": "http://api.github.com"},
     ],
@@ -394,10 +395,10 @@ async def test_a_year_that_is_not_one_is_refused_in_words(router, year):
 
 async def test_graphql_goes_to_its_own_configured_address(github):
     """On GitHub Enterprise GraphQL is a sibling of the REST address, not under it."""
-    settings = GitHubStatsSettings(
-        owner=OWNER, token="t0ken",
-        api_url="https://ghe.example.test/api/v3", graphql_url="https://ghe.example.test/api/graphql",
-    )
+    settings = GitHubStatsSettings.from_options({
+        "owner": OWNER, "token": "t0ken",
+        "api_url": "https://ghe.example.test/api/v3", "graphql_url": "https://ghe.example.test/api/graphql",
+    })
     asked: list[str] = []
     recorder = RecordingTransport(github, asked)
     stats = GitHubStatsServer(settings, transport=httpx2.MockTransport(recorder))
@@ -427,3 +428,24 @@ class RecordingTransport:
 def test_a_graphql_address_that_is_not_https_is_refused(url):
     with pytest.raises(ValueError, match="graphql_url"):
         GitHubStatsSettings.from_options({"owner": OWNER, "token": "t", "graphql_url": url})
+
+
+
+def test_an_enterprise_api_url_without_its_graphql_url_is_refused():
+    """The default GraphQL address is github.com's; the Enterprise token must not go there."""
+    with pytest.raises(ValueError, match="graphql_url"):
+        GitHubStatsSettings.from_options({"owner": OWNER, "token": "t", "api_url": "https://ghe.example.test/api/v3"})
+
+
+def test_the_default_api_url_needs_no_graphql_url():
+    GitHubStatsSettings.from_options({"owner": OWNER, "token": "t", "api_url": "https://api.github.com"})
+
+
+async def test_languages_work_for_an_organisation(github):
+    """The query asks for a repository owner, which a person and an organisation both are."""
+    router = await started(github)
+    try:
+        result = await call(router, "languages")
+    finally:
+        await router.close()
+    assert result["languages"][0]["language"] == "Python"

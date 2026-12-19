@@ -11,6 +11,7 @@ alternative is a turn that dies on a mistake the model could have corrected.
 import asyncio
 import json
 import re
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -60,15 +61,33 @@ class _Route:
     accepted: frozenset[str]
 
 
+@dataclass(slots=True)
+class _Retry:
+    """One left-out server's retry schedule: when it is next due, and the wait after that."""
+
+    server: ToolServer
+    due: float
+    delay: float
+
+    @classmethod
+    def first(cls, server: ToolServer) -> "_Retry":
+        delay = server.connection.settings.retry_seconds
+        return cls(server=server, due=time.monotonic() + delay, delay=delay)
+
+    def back_off(self) -> None:
+        self.delay = min(self.delay * 2, self.server.connection.settings.retry_max_seconds)
+        self.due = time.monotonic() + self.delay
+
+
 class ToolRouter:
     """Implements ToolProvider over any number of MCP servers."""
 
     def __init__(self) -> None:
         self._routes: dict[str, _Route] = {}
         self._started: list[ToolServer] = []
-        # Optional servers that could not be reached at startup, tried again in
-        # the background until each is in.
-        self._waiting: list[ToolServer] = []
+        # Optional servers that could not be reached at startup, each with its
+        # own retry schedule, tried again in the background until it is in.
+        self._waiting: list[_Retry] = []
         self._retrying: asyncio.Task[None] | None = None
         # Goes up whenever the list of tools changes, so whoever caches it —
         # the schemas sent to the model — knows to build it again.
@@ -93,7 +112,7 @@ class ToolRouter:
             for server, outcome in zip(servers, outcomes):
                 if isinstance(outcome, BaseException):
                     self._leave_out(server, outcome)
-                    self._waiting.append(server)
+                    self._waiting.append(_Retry.first(server))
                 else:
                     await self._admit(server, outcome)
         except BaseException:
@@ -110,7 +129,7 @@ class ToolRouter:
             self._retrying.cancel()
             await asyncio.gather(self._retrying, return_exceptions=True)
             self._retrying = None
-        servers = [*self._started, *self._waiting]
+        servers = [*self._started, *(retry.server for retry in self._waiting)]
         await asyncio.gather(*(server.connection.close() for server in servers), return_exceptions=True)
         self._started.clear()
         self._waiting.clear()
@@ -168,19 +187,30 @@ class ToolRouter:
             raise
 
     async def _retry_waiting(self) -> None:
-        """Try the servers left out at startup again until each is in, or closed."""
+        """
+        Try each server left out at startup again on its own schedule, until it
+        is in or the router closes.
+
+        Each starts at its `retry_seconds` and doubles the wait after every
+        failure, up to its `retry_max_seconds`: an expensive server is not
+        pulled along by a cheap one's interval, and one that is down for good
+        is asked ever more rarely rather than every half minute for ever.
+        """
         while self._waiting:
-            await asyncio.sleep(min(server.connection.settings.retry_seconds for server in self._waiting))
-            for server in list(self._waiting):
+            due = min(retry.due for retry in self._waiting)
+            await asyncio.sleep(max(0.0, due - time.monotonic()))
+            for retry in [retry for retry in self._waiting if retry.due <= time.monotonic()]:
                 try:
-                    routes = await self._learn_routes(server)
+                    routes = await self._learn_routes(retry.server)
                 except Exception as exc:
+                    retry.back_off()
                     logger.info(
-                        "Tool server still unavailable", extra={"server": server.connection.name, "error": repr(exc)}
+                        "Tool server still unavailable",
+                        extra={"server": retry.server.connection.name, "error": repr(exc), "next_in": retry.delay},
                     )
                     continue
-                self._waiting.remove(server)
-                await self._admit(server, routes)
+                self._waiting.remove(retry)
+                await self._admit(retry.server, routes)
 
     def _leave_out(self, server: ToolServer, failure: BaseException) -> None:
         if server.required:

@@ -124,3 +124,10 @@ def test_a_misspelt_reasoning_effort_stops_the_start():
             pass
 
 
+
+
+@pytest.mark.parametrize("name", ["TOOL_RESULTS_BUDGET", "HISTORY_TOOL_RESULTS_BUDGET"])
+def test_a_retired_setting_stops_startup_and_says_where_it_went(name):
+    with pytest.raises(ValueError, match="tool-servers.json"):
+        with _env(**{name: "10000"}):
+            pass

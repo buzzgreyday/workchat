@@ -219,18 +219,21 @@ What it may read is in `backend/tool-servers.json`: which tools, and how long a
 result may be. The statistics are under `in_process.github_stats`; set its
 `enabled` to `false` to keep reading code but drop the statistics. Both share
 the one token. Its `options` also hold the REST and GraphQL addresses (both
-change for GitHub Enterprise: `…/api/v3` and `…/api/graphql`), how long and how
-many results are cached, and the request timeout; a wrong value stops startup
-with the option named. Each server's `connection` block sets how long it may
-take to connect and to answer one call, and how often it is retried while
-unreachable. Any string there may say `${VAR}` and is filled from the
+change for GitHub Enterprise: `…/api/v3` and `…/api/graphql`; setting the first
+without the second stops startup, since the default would send the token to
+github.com), how long and how many results are cached, and the request
+timeout; a wrong value stops startup with the option named. Each server's
+`connection` block sets how long it may take to connect and to answer one call,
+how soon it is retried while unreachable, and how far that backs off
+(`retry_max_seconds`). Any string there may say `${VAR}` and is filled from the
 environment, which is how the owner gets in. `TOOL_SERVERS_PATH` points at a
 different file. The file is part
 of the image, so changing it takes a rebuild — which a deploy does anyway.
 
 If GitHub is down at startup the backend starts without it, says so in the
-log, and keeps trying every `retry_seconds` (30 by default); the log says
-`Tool server connected` when it comes back, and no restart is needed. What reaches GitHub is in
+log, and keeps trying — after `retry_seconds` (30 by default), then backing off
+to at most `retry_max_seconds` (600); the log says `Tool server connected` when
+it comes back, and no restart is needed. What reaches GitHub is in
 [privacy.md](privacy.md#github).
 
 ### How much tool output a conversation keeps
@@ -241,13 +244,16 @@ budget set per kind of grant, in the `budget` section of
 `backend/tool-servers.json`:
 
 ```json
-"budget": { "tool_results_chars": { "link": 40000, "trial": 15000 } }
+"budget": { "tool_results_chars": { "link": 40000, "trial": 25000 }, "trim_to_fraction": 0.5 }
 ```
 
-Over it, the oldest are replaced with a short note and the model fetches again
-if it needs them; what it has not read yet always goes in whole. Lower a number
-to cut the cost of long conversations; `0` keeps no result past the round that
-fetched it. `trial` falls back to `link` if left out. To change it without a
+Over it, the oldest are replaced with a short note — down to `trim_to_fraction`
+of the budget, so it happens rarely — and the model fetches again if it needs
+them; the last two rounds of a question always go in whole. Lower a number to
+cut the cost of long conversations, but not below the largest
+`max_result_chars` a server declares: startup refuses that, since one fetched
+result could then never stay. `trial` falls back to `link` if left out.
+`TOOL_RESULTS_BUDGET`, from before this section existed, stops startup if set. To change it without a
 rebuild, write `"link": "${LINK_TOOL_BUDGET}"` and set that in `backend/.env` —
 a budget whose variable is unset stops startup rather than guessing.
 

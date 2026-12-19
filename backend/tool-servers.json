@@ -2,8 +2,9 @@
   "budget": {
     "tool_results_chars": {
       "link": 40000,
-      "trial": 15000
-    }
+      "trial": 25000
+    },
+    "trim_to_fraction": 0.5
   },
   "in_process": {
     "github_stats": {
@@ -25,7 +26,8 @@
       "connection": {
         "connect_timeout_seconds": 15,
         "call_timeout_seconds": 30,
-        "retry_seconds": 30
+        "retry_seconds": 30,
+        "retry_max_seconds": 600
       }
     }
   },
@@ -79,7 +81,8 @@
       "connection": {
         "connect_timeout_seconds": 15,
         "call_timeout_seconds": 30,
-        "retry_seconds": 30
+        "retry_seconds": 30,
+        "retry_max_seconds": 600
       }
     }
   }

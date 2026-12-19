@@ -100,16 +100,28 @@ asked for them.
 Tool results the model has already read go back to it within a budget
 (`services/chat/budget.py`), applied by the turn loop before every model call.
 The number is per kind of grant, from the `budget` section of
-`backend/tool-servers.json` — 40 000 characters for a link, 15 000 for a guest
+`backend/tool-servers.json` — 40 000 characters for a link, 25 000 for a guest
 trial, which any stranger can open and which is a few questions long anyway.
-`answer()` picks the grant's number; the turn loop only ever sees one. "Already read" covers earlier
-turns and this turn's earlier rounds alike: one question that reads three files
-a round for five rounds is the same problem as a long conversation. Over the
-budget, the oldest are replaced with a line naming the tool, while every
-question, reply and call is kept — and so is the round just run, whatever its
-size, because the model has not read it yet and it is what the call is for.
-Dropping whole old turns instead would have lost the replies, and "as you said
-earlier" with them.
+`answer()` picks the grant's number; the turn loop only ever sees one. "Already
+read" covers earlier turns and this turn's earlier rounds alike: one question
+that reads three files a round for five rounds is the same problem as a long
+conversation. Over the budget, the oldest are replaced with a line naming the
+tool, while every question, reply and call is kept. Dropping whole old turns
+instead would have lost the replies, and "as you said earlier" with them.
+
+Three details keep it from costing more than it saves:
+
+- **It trims well below the limit** — to `trim_to_fraction` of it, half by
+  default. Each trim rewrites early messages, and everything after a rewrite is
+  billed again because the provider's prompt cache keys on the unchanged
+  prefix; trimming only to just under the limit rewrote something every round.
+- **The last two rounds are spared**: the one just run, which the model has not
+  read and the call is for, and the one before, read only once. Without the
+  second, a file fetched, read and trimmed by the next round was fetched again,
+  and a turn spent its rounds re-reading.
+- **No budget may be smaller than one result.** Startup refuses a budget below
+  the largest `max_result_chars` any server declares, switched on or not, so a
+  single fetched file always fits.
 
 ### Where the tools come from
 
@@ -165,7 +177,10 @@ never put into a request, so `x/../../someone-else/project` has nothing to
 resolve to. Languages come from one GraphQL query per hundred repositories
 rather than a REST request each. Its REST and GraphQL addresses (separate, as
 GitHub Enterprise needs), cache time and size and request timeout are options
-in the file, with the defaults written out.
+in the file, with the defaults written out. Changing the REST address without
+the GraphQL one is refused: the default GraphQL address is github.com's, and an
+Enterprise token would be sent there. It asks for a *repository owner*, not a
+user, so an organisation's repositories count as a person's do.
 
 The CV server runs in-process over the SDK's in-memory transport. The index is
 built at startup and lives here; a separate container would add a network hop
@@ -177,15 +192,21 @@ server's, in `app/services/tools/cv_entries.py`.
 
 Servers connect at once, so startup waits for the slowest rather than the sum.
 An optional server that fails to connect or to list its tools is left out,
-logged, and tried again in the background every `retry_seconds`; when it
-answers, its tools join the list, and the schemas the model is sent are rebuilt
+logged, and tried again in the background on its own schedule — first after
+its `retry_seconds`, the wait doubling after each failure up to its
+`retry_max_seconds` — so an expensive server is not pulled along by a cheap
+one's interval, and one that is down for good is asked ever more rarely. When
+it answers, its tools join the list, and the schemas the model is sent are rebuilt
 because the router's revision moved. The CV server failing stops startup, as an
 empty corpus does. Each server's patience — handshake timeout, call timeout,
 retry interval — is its `connection` block in the file, and the call timeout
-holds in-process as much as over the network. A call whose connection broke is
-retried once on a fresh session; a timeout or a server's error is that call's
-failure, not the connection's, and does not end a session other hirers' calls
-share. A server whose reconnect fails is left alone for `retry_seconds`, so a GitHub outage costs a
+holds in-process as much as over the network. A failure is read as one of
+three kinds. *Unreachable* — a connect timeout — marks the connection broken,
+so a server gone dark fails calls at once rather than making each wait. *Slow*
+— a read timeout — is that call's failure, and the session other hirers' calls
+share is left alone. *Broken* — a closed stream, a reset, a read or write
+error, DNS, TLS — ends the session and the call is retried once on a fresh
+one. A server's own error is that call's too. A server whose reconnect fails is left alone for `retry_seconds`, so a GitHub outage costs a
 hirer one failed lookup rather than a timeout per tool. A tool whose arguments
 the policy cannot see — a search whose query is not called `query` — is not
 offered at all, and a server's instructions ride on one of its tools rather

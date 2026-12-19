@@ -59,28 +59,36 @@ class ConnectionSettings:
     it applies in-process as much as over the network. `retry_seconds`: how
     long a server that could not be reached is left alone before it is tried
     again, whether it dropped mid-life or was never there at startup.
+    `retry_max_seconds`: how far a server still unreachable at startup backs
+    off — each failed retry doubles the wait, up to this.
     """
 
     connect_timeout_seconds: float = 15.0
     call_timeout_seconds: float = 30.0
     retry_seconds: float = 30.0
+    retry_max_seconds: float = 600.0
 
-# What a broken connection looks like, as opposed to a server that answered —
-# or one request that failed on its own. The session is shared by every hirer's
-# calls, so ending it costs all of them theirs; only these end it.
+# How a failure is read, in three kinds. The session is shared by every hirer's
+# calls, so ending it costs all of them theirs — but keeping a dead one costs
+# every later call, so the line between them matters both ways.
+#
+# Unreachable: the server could not be reached at all. The connection is broken,
+# and a failed reconnect marks it down, so later calls fail at once.
+_UNREACHABLE: tuple[type[BaseException], ...] = (httpx2.ConnectTimeout, httpx2.PoolTimeout)
+# Slow: the server was reached and did not answer in time. One call failed; the
+# session is fine. Checked after `_UNREACHABLE`, whose timeouts are also these.
+_SLOW: tuple[type[BaseException], ...] = (TimeoutError, httpx2.TimeoutException)
+# Broken: anything else that says the transport itself failed — a closed stream,
+# a reset, a read or write error, DNS, TLS. OSError covers the socket-level ones
+# (gaierror and SSLError are OSErrors but not ConnectionErrors).
 _BROKEN_CONNECTION: tuple[type[BaseException], ...] = (
     ConnectionClosedError,
     anyio.ClosedResourceError,
     anyio.BrokenResourceError,
     anyio.EndOfStream,
-    httpx2.ConnectError,
-    httpx2.RemoteProtocolError,
-    ConnectionError,
+    httpx2.TransportError,
+    OSError,
 )
-# A slow answer is one call's failure, never the connection's: a timeout is a
-# ConnectionError's cousin by inheritance in some libraries, so it is ruled out
-# first.
-_ONE_CALL_FAILED: tuple[type[BaseException], ...] = (TimeoutError, httpx2.TimeoutException)
 
 
 class ToolServerUnavailable(Exception):
@@ -92,7 +100,9 @@ def is_broken_connection(exc: BaseException) -> bool:
     Whether `exc` says the connection broke, looking inside exception groups —
     the SDK's task groups wrap a transport's error in one.
     """
-    if isinstance(exc, _ONE_CALL_FAILED):
+    if isinstance(exc, _UNREACHABLE):
+        return True
+    if isinstance(exc, _SLOW):
         return False
     if isinstance(exc, (ToolServerUnavailable, *_BROKEN_CONNECTION)):
         return True

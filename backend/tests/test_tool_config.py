@@ -247,8 +247,13 @@ async def test_an_argument_pattern_that_is_not_a_pattern_stops_startup(tmp_path)
 
 async def test_an_in_process_option_may_be_a_variable_of_any_kind(tmp_path):
     """`${VAR}` in a numeric or URL option is judged once filled, not refused as written."""
-    entry = {**STATS, "options": {**STATS["options"], "api_url": "${GHE_URL}", "cache_seconds": "${CACHE}"}}
-    environ = {**BOTH_SET, "GHE_URL": "https://ghe.example.test/api/v3", "CACHE": "120"}
+    entry = {**STATS, "options": {
+        **STATS["options"], "api_url": "${GHE_URL}", "graphql_url": "${GHE_GRAPHQL}", "cache_seconds": "${CACHE}",
+    }}
+    environ = {
+        **BOTH_SET, "GHE_URL": "https://ghe.example.test/api/v3",
+        "GHE_GRAPHQL": "https://ghe.example.test/api/graphql", "CACHE": "120",
+    }
     (stats,) = (await load(tmp_path, in_process(entry), environ)).in_process
     assert stats.options["cache_seconds"] == "120"
 
@@ -339,3 +344,35 @@ async def test_the_committed_budget_is_tighter_for_trials():
     """A trial is any stranger's, and a few questions long anyway."""
     budget = (await load_tool_servers(COMMITTED, {})).budget
     assert budget.for_grant("trial") < budget.for_grant("link")
+
+
+
+async def test_a_budget_smaller_than_one_result_stops_startup(tmp_path):
+    """One fetched result could not stay in it: the model would fetch, lose and fetch it again."""
+    document = {**remote(GITHUB), "budget": {"tool_results_chars": {"link": 50}}}  # GITHUB caps results at 100
+    with pytest.raises(ToolServerConfigError, match="less than the 100 characters"):
+        await load(tmp_path, document)
+
+
+async def test_the_cap_check_covers_servers_that_are_switched_off(tmp_path):
+    """So CI, where no server is on, catches it too."""
+    document = {**in_process({**STATS, "enabled": False, "policy": {"max_result_chars": 500}}),
+                "budget": {"tool_results_chars": {"link": 400}}}
+    with pytest.raises(ToolServerConfigError, match="max_result_chars"):
+        await load(tmp_path, document)
+
+
+@pytest.mark.parametrize("fraction", [0, 1.5, "half", float("nan")])
+async def test_a_trim_fraction_outside_zero_to_one_stops_startup(tmp_path, fraction):
+    with pytest.raises(ToolServerConfigError, match="trim_to_fraction"):
+        await load(tmp_path, {"budget": {"trim_to_fraction": fraction}})
+
+
+async def test_the_trim_fraction_is_configured(tmp_path):
+    assert (await load(tmp_path, {"budget": {"trim_to_fraction": 0.75}})).budget.trim_to_fraction == 0.75
+
+
+async def test_retry_max_below_retry_stops_startup(tmp_path):
+    entry = {**GITHUB, "connection": {"retry_seconds": 60, "retry_max_seconds": 30}}
+    with pytest.raises(ToolServerConfigError, match="retry_max_seconds"):
+        await load(tmp_path, remote(entry), {"GITHUB_MCP_TOKEN": "t"})

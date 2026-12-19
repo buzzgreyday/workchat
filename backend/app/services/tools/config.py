@@ -49,10 +49,10 @@ from app.services.tools.provider import DEFAULT_PROGRESS_CODE, PROGRESS_CODES
 _ENV_REFERENCE = re.compile(r"\$\{([A-Z0-9_]+)\}")
 _SERVER_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _SECTIONS = {"remote", "in_process", "budget"}
-_BUDGET_KEYS = {"tool_results_chars"}
+_BUDGET_KEYS = {"tool_results_chars", "trim_to_fraction"}
 _SERVER_KEYS = {"transport", "url", "headers", "progress_code", "instructions", "policy", "connection"}
 _IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options", "policy", "connection"}
-_CONNECTION_KEYS = {"connect_timeout_seconds", "call_timeout_seconds", "retry_seconds"}
+_CONNECTION_KEYS = {"connect_timeout_seconds", "call_timeout_seconds", "retry_seconds", "retry_max_seconds"}
 _POLICY_KEYS = {
     "allowed_tools",
     "allowed_arguments",
@@ -101,6 +101,9 @@ class InProcessServerConfig:
     connection: ConnectionSettings = field(default_factory=ConnectionSettings)
 
 
+DEFAULT_TRIM_TO_FRACTION = 0.5
+
+
 def _default_tool_results_chars() -> Mapping[str, int]:
     return {"link": 40_000}
 
@@ -118,6 +121,9 @@ class ToolResultsBudget:
     """
 
     tool_results_chars: Mapping[str, int] = field(default_factory=_default_tool_results_chars)
+    # Over the budget, trim to this share of it rather than to just under it,
+    # so the rewrite that costs a prompt-cache miss happens rarely.
+    trim_to_fraction: float = DEFAULT_TRIM_TO_FRACTION
 
     def for_grant(self, kind: str) -> int:
         return self.tool_results_chars.get(kind, self.tool_results_chars["link"])
@@ -169,8 +175,37 @@ async def load_tool_servers(path: Path, environ: Mapping[str, str]) -> ToolServe
     return ToolServersConfig(
         remote=tuple(remote),
         in_process=tuple(in_process),
-        budget=parse_budget(document.get("budget", {}), environ),
+        budget=_checked_against_caps(parse_budget(document.get("budget", {}), environ), document),
     )
+
+
+def _checked_against_caps(budget: ToolResultsBudget, document: Mapping[str, Any]) -> ToolResultsBudget:
+    """
+    The budget, if every kind's is at least the largest single result a server
+    may return — or a refusal.
+
+    Smaller, and one result fetched in a turn could not stay in it: the model
+    would fetch, lose and fetch again. Checked against every server the file
+    declares, switched on or not, so CI catches it as well as a deploy.
+    """
+    largest = max(_declared_result_caps(document), default=0)
+    for kind, chars in budget.tool_results_chars.items():
+        if chars < largest:
+            raise ToolServerConfigError(
+                f"'budget.tool_results_chars.{kind}' is {chars}, less than the {largest} characters "
+                "one server's result may be (its policy's max_result_chars)"
+            )
+    return budget
+
+
+def _declared_result_caps(document: Mapping[str, Any]) -> list[int]:
+    caps: list[int] = []
+    for section in ("remote", "in_process"):
+        for entry in (document.get(section) or {}).values():
+            cap = ((entry or {}).get("policy") or {}).get("max_result_chars")
+            if isinstance(cap, int) and not isinstance(cap, bool):
+                caps.append(cap)
+    return caps
 
 
 def parse_budget(raw: Any, environ: Mapping[str, str]) -> ToolResultsBudget:
@@ -200,7 +235,15 @@ def parse_budget(raw: Any, environ: Mapping[str, str]) -> ToolResultsBudget:
             by_kind[kind] = parse_int(f"budget.tool_results_chars.{kind}", value, minimum=0)
         except ValueError as exc:
             raise ToolServerConfigError(str(exc))
-    return ToolResultsBudget(tool_results_chars=by_kind)
+    fraction = DEFAULT_TRIM_TO_FRACTION
+    if "trim_to_fraction" in section:
+        try:
+            fraction = parse_float("budget.trim_to_fraction", section["trim_to_fraction"], above=0)
+        except ValueError as exc:
+            raise ToolServerConfigError(str(exc))
+        if fraction > 1:
+            raise ToolServerConfigError("'budget.trim_to_fraction' is a share of the budget: at most 1")
+    return ToolResultsBudget(tool_results_chars=by_kind, trim_to_fraction=fraction)
 
 
 def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> RemoteServerConfig:
@@ -289,11 +332,14 @@ def _parse_connection(raw: Any, where: str) -> ConnectionSettings:
     connection = _require_mapping(raw, f"{where} connection")
     _reject_unknown_keys(connection, _CONNECTION_KEYS, f"{where} connection")
     try:
-        return ConnectionSettings(
+        settings = ConnectionSettings(
             **{name: parse_float(name, value, above=0) for name, value in connection.items()}
         )
     except ValueError as exc:
         raise ToolServerConfigError(f"{where} connection: {exc}")
+    if settings.retry_max_seconds < settings.retry_seconds:
+        raise ToolServerConfigError(f"{where} connection: 'retry_max_seconds' is less than 'retry_seconds'")
+    return settings
 
 
 def _progress_code(entry: Mapping[str, Any], where: str) -> str:

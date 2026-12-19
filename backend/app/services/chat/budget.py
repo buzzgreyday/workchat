@@ -31,24 +31,47 @@ new messages rather than changing it.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
+
+
+@dataclass(frozen=True, slots=True)
+class ResultsBudget:
+    """
+    When to trim, and how far.
+
+    Over `limit_chars`, the oldest results go until the rest fit
+    `trim_to_chars`, which is lower. Trimming rewrites messages early in the
+    conversation, and everything after a rewrite is billed again at full price
+    because the model provider's prompt cache keys on the unchanged prefix — so
+    trimming well below the limit makes it rare, rather than a rewrite on every
+    round once a conversation is near the limit.
+    """
+
+    limit_chars: int
+    trim_to_chars: int
+
+    @classmethod
+    def of(cls, limit_chars: int, trim_to_fraction: float) -> "ResultsBudget":
+        return cls(limit_chars=limit_chars, trim_to_chars=int(limit_chars * trim_to_fraction))
 
 
 def omitted_note(tool: str) -> str:
     return f"[An earlier result of {tool}, left out to keep the conversation short. Call it again if it is needed.]"
 
 
-def fit_tool_results(history: Sequence[dict[str, Any]], budget_chars: int) -> list[dict[str, Any]]:
+def fit_tool_results(history: Sequence[dict[str, Any]], budget: ResultsBudget) -> list[dict[str, Any]]:
     """
-    `history` with its oldest tool results replaced until the rest fit `budget_chars`.
+    `history` as it is while its tool results fit `budget.limit_chars`; over
+    it, with the oldest replaced until the rest fit `budget.trim_to_chars`.
 
     Returns new message dicts where it changes one, so the history the client
     sent — and the signature over it — is left as it was.
     """
     sizes = [_tool_result_size(message) for message in history]
-    excess = sum(sizes) - budget_chars
-    if excess <= 0:
+    if sum(sizes) <= budget.limit_chars:
         return list(history)
+    excess = sum(sizes) - budget.trim_to_chars
 
     names = _tool_names_by_call_id(history)
     fitted: list[dict[str, Any]] = []
