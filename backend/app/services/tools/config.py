@@ -48,7 +48,7 @@ _SERVER_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _SECTIONS = {"remote", "in_process"}
 _SERVER_KEYS = {"transport", "url", "headers", "progress_code", "instructions", "policy"}
 _IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options"}
-_POLICY_KEYS = {"allowed_tools", "allowed_arguments", "search_owners", "max_result_chars"}
+_POLICY_KEYS = {"allowed_tools", "allowed_arguments", "search_owners", "refused_query_patterns", "max_result_chars"}
 _TRANSPORTS = {"streamable-http"}
 
 
@@ -81,7 +81,7 @@ class InProcessServerConfig:
     """One in-process server that is switched on, with its options filled in."""
 
     name: str
-    options: Mapping[str, str] = field(default_factory=dict)
+    options: Mapping[str, Any] = field(default_factory=dict)
     progress_code: str = DEFAULT_PROGRESS_CODE
     instructions: str = ""
 
@@ -142,7 +142,6 @@ def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> RemoteSer
     that had one.
     """
     _build_server(name, entry)
-    _require_variables(entry, environ)
     return _build_server(name, _fill(entry, environ))
 
 
@@ -157,7 +156,6 @@ def parse_in_process_server(name: str, entry: Any, environ: Mapping[str, str]) -
     _build_in_process_server(name, entry)
     if not entry["enabled"]:
         return None
-    _require_variables(entry, environ)
     return _build_in_process_server(name, _fill(entry, environ))
 
 
@@ -199,11 +197,13 @@ def _build_in_process_server(name: str, entry: Any) -> InProcessServerConfig:
         raise ToolServerConfigError(f"{where}: 'enabled' is required, true or false")
 
     options = _require_mapping(entry.get("options", {}), f"{where} options")
-    if set(options) != kind.options:
-        raise ToolServerConfigError(f"{where}: 'options' must be exactly {', '.join(sorted(kind.options))}")
+    try:
+        kind.settings(options)
+    except ValueError as exc:
+        raise ToolServerConfigError(f"{where} options: {exc}")
     return InProcessServerConfig(
         name=name,
-        options={key: _require_str(value, f"{where} option {key}") for key, value in options.items()},
+        options=dict(options),
         progress_code=_progress_code(entry, where),
         instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
     )
@@ -217,12 +217,6 @@ def _progress_code(entry: Mapping[str, Any], where: str) -> str:
             f"{', '.join(sorted(PROGRESS_CODES))}"
         )
     return str(progress_code)
-
-
-def _require_variables(entry: Any, environ: Mapping[str, str]) -> None:
-    for variable in _ENV_REFERENCE.findall(json.dumps(entry)):
-        if not environ.get(variable):
-            raise _MissingVariable(variable)
 
 
 def _log_skipped(name: str, missing: "_MissingVariable") -> None:
@@ -249,8 +243,19 @@ def _parse_policy(raw: Any, where: str) -> ToolPolicy:
             for name, values in arguments.items()
         },
         search_owners=tuple(_require_str_list(policy.get("search_owners", []), f"{where} search_owners")),
+        refused_query_patterns=tuple(
+            _compile(pattern, f"{where} refused_query_patterns")
+            for pattern in _require_str_list(policy.get("refused_query_patterns", []), f"{where} refused_query_patterns")
+        ),
         max_result_chars=limit,
     )
+
+
+def _compile(pattern: str, where: str) -> re.Pattern[str]:
+    try:
+        return re.compile(pattern)
+    except re.error as exc:
+        raise ToolServerConfigError(f"{where}: '{pattern}' is not a valid pattern: {exc}")
 
 
 def _fill(value: Any, environ: Mapping[str, str]) -> Any:

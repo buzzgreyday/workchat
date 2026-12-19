@@ -208,3 +208,24 @@ async def test_the_committed_file_names_no_owner_of_its_own():
 async def test_the_committed_file_is_valid_with_nothing_set():
     """The same check CI gets: no token, no owner, and still no mistake."""
     assert await load_tool_servers(COMMITTED, {}) == ToolServersConfig()
+
+
+async def test_a_refused_pattern_that_is_not_a_pattern_stops_startup(tmp_path):
+    entry = {**GITHUB, "policy": {**GITHUB["policy"], "refused_query_patterns": ["(unclosed"]}}
+    with pytest.raises(ToolServerConfigError, match="not a valid pattern"):
+        await load(tmp_path, remote(entry))
+
+
+async def test_the_committed_file_refuses_syntax_that_widens_a_search():
+    from app.services.tools.policy import PolicyViolation
+
+    loaded = await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"})
+    (github,) = loaded.remote
+    with pytest.raises(PolicyViolation):
+        github.policy.check({"query": "user:octo-owner OR api_key"}, frozenset({"query"}))
+
+
+async def test_the_committed_statistics_options_are_valid():
+    loaded = await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"})
+    (stats,) = loaded.in_process
+    assert stats.options["cache_seconds"] == 3600

@@ -6,9 +6,12 @@ CV's own server is deliberately not here: the chat has nothing to say without
 it, so it is wired in `assembly.py` and no configuration can name it, let alone
 switch it off.
 
-A kind says which options its entry must give — no more and no fewer, so a
-misspelt option fails startup rather than leaving the server half-configured —
-and how to build the server from them.
+A kind is two steps, kept apart so the configuration can be checked without
+building anything: `settings` turns an entry's `options` into the server's own
+settings — raising ValueError on a mistake — and `build` makes the server from
+them. The config loader runs the first for every entry, switched on or not; the
+assembly runs both for the ones switched on. Neither knows what options any
+server takes: that is each server's business.
 """
 
 from collections.abc import Callable, Mapping
@@ -17,15 +20,18 @@ from typing import Any
 
 from mcp.server import Server
 
-from app.services.tools.github_stats import GitHubStatsServer
+from app.services.tools.github_stats import GitHubStatsServer, GitHubStatsSettings
 
 
 @dataclass(frozen=True, slots=True)
 class InProcessServerKind:
-    options: frozenset[str]
-    build: Callable[[Mapping[str, str]], Server[Any]]
+    settings: Callable[[Mapping[str, Any]], Any]
+    build: Callable[[Any], Server[Any]]
+
+    def server_from(self, options: Mapping[str, Any]) -> Server[Any]:
+        return self.build(self.settings(options))
 
 
 IN_PROCESS_SERVERS: Mapping[str, InProcessServerKind] = {
-    "github_stats": InProcessServerKind(options=frozenset({"owner", "token"}), build=GitHubStatsServer.build),
+    "github_stats": InProcessServerKind(settings=GitHubStatsSettings.from_options, build=GitHubStatsServer.build),
 }

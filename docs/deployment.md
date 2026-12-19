@@ -218,7 +218,9 @@ the statistics are counted inside the backend. Nothing new runs on the host.
 What it may read is in `backend/tool-servers.json`: which tools, and how long a
 result may be. The statistics are under `in_process.github_stats`; set its
 `enabled` to `false` to keep reading code but drop the statistics. Both share
-the one token. Any string there may say `${VAR}` and is filled from the
+the one token. Its `options` also hold the API address (for GitHub
+Enterprise), how long results are cached, how many requests run at once, and
+the request timeout; a wrong value stops startup with the option named. Any string there may say `${VAR}` and is filled from the
 environment, which is how the owner gets in. `TOOL_SERVERS_PATH` points at a
 different file. The file is part
 of the image, so changing it takes a rebuild — which a deploy does anyway.

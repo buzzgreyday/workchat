@@ -20,7 +20,7 @@ from mcp.shared.exceptions import MCPError
 
 from app.common.logging.logging import logger
 from app.services.tools.connection import ToolServerConnection, ToolServerUnavailable
-from app.services.tools.policy import PolicyViolation, ToolPolicy
+from app.services.tools.policy import PolicyViolation, ToolPolicy, accepted_arguments
 from app.services.tools.provider import ToolDescription, ToolOutcome
 
 # What OpenAI accepts as a function name. A server's own names are checked
@@ -55,6 +55,9 @@ class _Route:
     server: ToolServer
     remote_name: str
     description: ToolDescription
+    # The argument names the tool's schema declares, which the policy needs to
+    # tell an omitted argument from one the tool does not take.
+    accepted: frozenset[str]
 
 
 class ToolRouter:
@@ -111,7 +114,7 @@ class ToolRouter:
             return ToolOutcome(f"Unknown tool: {name}", is_error=True)
         policy = route.server.policy
         try:
-            checked = policy.check(arguments)
+            checked = policy.check(arguments, route.accepted)
             result = await route.server.connection.call(route.remote_name, checked)
         except PolicyViolation as refusal:
             logger.info("Tool call refused by policy", extra={"tool": name})
@@ -198,6 +201,7 @@ def _routes_for(server: ToolServer, tools: list[mcp_types.Tool]) -> list[_Route]
             _Route(
                 server=server,
                 remote_name=tool.name,
+                accepted=accepted_arguments(tool.input_schema),
                 description=ToolDescription(
                     name=public_names[index],
                     description=description,

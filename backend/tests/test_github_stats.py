@@ -7,37 +7,51 @@ the privacy filter, the cache and the errors, and no test reaches the network.
 """
 import json
 
-import httpx
+import httpx2
 import pytest
 
 from app.services.tools.connection import InProcessConnection
-from app.services.tools.github_stats import GitHubStatsServer
+from app.services.tools.github_stats import MAX_REPOSITORIES, GitHubStatsServer, GitHubStatsSettings
 from app.services.tools.policy import ToolPolicy
 from app.services.tools.router import ToolRouter, ToolServer
 
 OWNER = "octo-owner"
 
 
+def repository_contributions(name: str, private: bool, total: int, days: list[tuple[str, int]] | None = None) -> dict:
+    """One repository's entry in a GraphQL *ContributionsByRepository list."""
+    contributions: dict = {"totalCount": total}
+    if days is not None:
+        contributions["pageInfo"] = {"hasNextPage": False}
+        contributions["nodes"] = [{"occurredAt": f"{day}T08:00:00Z", "commitCount": count} for day, count in days]
+    return {"repository": {"nameWithOwner": name, "isPrivate": private}, "contributions": contributions}
+
+
 class FakeGitHub:
     """GitHub's REST and GraphQL answers for one owner, and a record of what was asked."""
 
-    def __init__(self, status: int = 200) -> None:
-        self.status = status
+    def __init__(self) -> None:
+        self.refusal: httpx2.Response | None = None
         self.requests: list[str] = []
         self.authorization: set[str] = set()
+        self.commit_repositories = [
+            repository_contributions("octo-owner/workchat", False, 7, [("2026-11-02", 3), ("2026-12-01", 4)]),
+            repository_contributions("octo-owner/site", False, 3, [("2026-11-20", 3)]),
+            repository_contributions("octo-owner/secret", True, 50, [("2026-11-21", 50)]),
+        ]
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(f"{request.method} {request.url.path}")
         self.authorization.add(request.headers.get("Authorization", ""))
-        if self.status != 200:
-            return httpx.Response(self.status, json={"message": "rate limited"})
+        if self.refusal is not None:
+            return self.refusal
         if request.url.path == f"/users/{OWNER}/repos":
-            return httpx.Response(200, json=self.repositories())
+            return httpx2.Response(200, json=self.repositories())
         if request.url.path.endswith("/languages"):
-            return httpx.Response(200, json=self.languages(request.url.path.split("/")[3]))
+            return httpx2.Response(200, json=self.languages(request.url.path.split("/")[3]))
         if request.url.path == "/graphql":
-            return httpx.Response(200, json=self.contributions(json.loads(request.content)))
-        return httpx.Response(404, json={"message": "Not Found"})
+            return httpx2.Response(200, json=self.contributions(json.loads(request.content)))
+        return httpx2.Response(404, json={"message": "Not Found"})
 
     @staticmethod
     def repositories() -> list[dict]:
@@ -57,8 +71,7 @@ class FakeGitHub:
     def languages(repo: str) -> dict[str, int]:
         return {"workchat": {"Python": 600, "TypeScript": 200}, "site": {"TypeScript": 200}}.get(repo, {"Go": 999})
 
-    @staticmethod
-    def contributions(body: dict) -> dict:
+    def contributions(self, body: dict) -> dict:
         assert body["variables"]["login"] == OWNER
         return {
             "data": {
@@ -66,15 +79,14 @@ class FakeGitHub:
                     "contributionsCollection": {
                         "startedAt": "2025-12-19T00:00:00Z",
                         "endedAt": "2026-12-19T00:00:00Z",
-                        "totalCommitContributions": 10,
-                        "totalPullRequestContributions": 4,
-                        "totalIssueContributions": 1,
-                        "totalPullRequestReviewContributions": 0,
-                        "totalRepositoryContributions": 2,
-                        "commitContributionsByRepository": [
-                            repository_commits("octo-owner/workchat", False, [("2026-11-02", 3), ("2026-12-01", 4)]),
-                            repository_commits("octo-owner/site", False, [("2026-11-20", 3)]),
-                            repository_commits("octo-owner/secret", True, [("2026-11-21", 50)]),
+                        "commitContributionsByRepository": self.commit_repositories,
+                        "pullRequestContributionsByRepository": [
+                            repository_contributions("octo-owner/workchat", False, 4),
+                            repository_contributions("octo-owner/secret", True, 20),
+                        ],
+                        "issueContributionsByRepository": [repository_contributions("octo-owner/site", False, 1)],
+                        "pullRequestReviewContributionsByRepository": [
+                            repository_contributions("octo-owner/secret", True, 9),
                         ],
                     }
                 }
@@ -82,16 +94,7 @@ class FakeGitHub:
         }
 
 
-def repository_commits(name: str, private: bool, days: list[tuple[str, int]]) -> dict:
-    """One repository's entry in GraphQL's commitContributionsByRepository."""
-    return {
-        "repository": {"nameWithOwner": name, "isPrivate": private},
-        "contributions": {
-            "totalCount": sum(count for _, count in days),
-            "pageInfo": {"hasNextPage": False},
-            "nodes": [{"occurredAt": f"{day}T08:00:00Z", "commitCount": count} for day, count in days],
-        },
-    }
+SETTINGS = GitHubStatsSettings(owner=OWNER, token="t0ken")
 
 
 @pytest.fixture
@@ -100,7 +103,7 @@ def github():
 
 
 async def started(github: FakeGitHub) -> ToolRouter:
-    stats = GitHubStatsServer(owner=OWNER, token="t0ken", transport=httpx.MockTransport(github))
+    stats = GitHubStatsServer(SETTINGS, transport=httpx2.MockTransport(github))
     router = ToolRouter()
     await router.start(
         [ToolServer(InProcessConnection(stats.server), ToolPolicy(), "stats_lookup", prefix="github_stats_")]
@@ -121,6 +124,15 @@ async def call(router: ToolRouter, tool: str, **arguments) -> dict:
     outcome = await router.call_tool(f"github_stats_{tool}", arguments)
     assert not outcome.is_error, outcome.text
     return json.loads(outcome.text)
+
+
+async def refused(router: ToolRouter, tool: str, **arguments) -> str:
+    outcome = await router.call_tool(f"github_stats_{tool}", arguments)
+    assert outcome.is_error, outcome.text
+    return outcome.text
+
+
+# --- the tools ----------------------------------------------------------------
 
 
 async def test_three_tools_are_offered_under_the_server_s_name(router):
@@ -156,25 +168,53 @@ async def test_languages_are_shares_across_own_repositories(router):
 
 
 async def test_languages_for_one_repository(router, github):
-    result = await call(router, "languages", repo="site")
+    result = await call(router, "languages", repo="Site")
     assert result["languages"] == [{"language": "TypeScript", "bytes": 200, "percent": 100.0}]
-    assert github.requests == [f"GET /repos/{OWNER}/site/languages"]
+    assert result["scope"] == "repository site"
+    assert f"GET /repos/{OWNER}/site/languages" in github.requests
 
 
-async def test_contributions_leave_private_work_out(router):
-    """A private repository's 50 commits must not reach a hirer, in any figure."""
+# --- the repository argument --------------------------------------------------
+
+
+@pytest.mark.parametrize("repo", ["x/../../someone-else/project", "../x", "..", "a?b=c", "a#b", "a b"])
+async def test_a_repository_that_is_not_a_name_never_reaches_a_path(router, github, repo):
+    """`x/../../someone-else/project` would resolve to someone else's repository."""
+    assert "is not a repository name" in await refused(router, "languages", repo=repo)
+    assert not any("/languages" in request for request in github.requests)
+
+
+async def test_a_valid_name_that_is_not_the_owner_s_is_refused(router, github):
+    assert "has no public repository called 'linux'" in await refused(router, "languages", repo="linux")
+    assert not any("/languages" in request for request in github.requests)
+
+
+# --- contributions ------------------------------------------------------------
+
+
+async def test_every_contribution_total_is_built_from_public_repositories(router):
+    """The private repository's 50 commits, 20 PRs and 9 reviews must not reach a hirer in any figure."""
     result = await call(router, "contributions")
     assert result["commits"] == 10
     assert result["pull_requests"] == 4
+    assert result["issues"] == 1
+    assert result["reviews"] == 0
     assert result["commits_by_repository"] == {"octo-owner/workchat": 7, "octo-owner/site": 3}
     assert result["commits_by_month"] == {"2026-11": 6, "2026-12": 4}
     assert "secret" not in json.dumps(result)
+    assert result["note"] == "Public contributions only."
+
+
+async def test_reaching_github_s_repository_limit_is_said(router, github):
+    github.commit_repositories = [
+        repository_contributions(f"octo-owner/r{i}", False, 1, [("2026-11-01", 1)]) for i in range(MAX_REPOSITORIES)
+    ]
+    result = await call(router, "contributions")
+    assert "may be an undercount" in result["note"]
 
 
 async def test_a_year_outside_github_s_life_is_refused(router):
-    outcome = await router.call_tool("github_stats_contributions", {"year": 1999})
-    assert outcome.is_error
-    assert "calendar year" in outcome.text
+    assert "calendar year" in await refused(router, "contributions", year=1999)
 
 
 async def test_a_second_ask_is_answered_from_the_cache(router, github):
@@ -184,12 +224,61 @@ async def test_a_second_ask_is_answered_from_the_cache(router, github):
     assert len(github.requests) == asked
 
 
-async def test_a_rate_limit_is_said_in_words_the_model_can_pass_on(github):
-    github.status = 403
+# --- GitHub saying no ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx2.Response(429, json={"message": "Too many requests"}),
+        httpx2.Response(403, headers={"x-ratelimit-remaining": "0"}, json={"message": "API rate limit exceeded"}),
+        httpx2.Response(403, json={"message": "You have exceeded a secondary rate limit."}),
+    ],
+)
+async def test_a_rate_limit_is_said_as_one(github, response):
+    github.refusal = response
     router = await started(github)
     try:
-        outcome = await router.call_tool("github_stats_repositories", {})
+        assert "rate limit" in await refused(router, "repositories")
     finally:
         await router.close()
-    assert outcome.is_error
-    assert "rate limit" in outcome.text
+
+
+async def test_a_403_that_is_not_a_rate_limit_is_not_called_one(github):
+    """Waiting does not fix a token without access; 'try again later' would mislead for ever."""
+    github.refusal = httpx2.Response(
+        403, headers={"x-ratelimit-remaining": "4999"}, json={"message": "Resource not accessible by personal access token"}
+    )
+    router = await started(github)
+    try:
+        text = await refused(router, "repositories")
+    finally:
+        await router.close()
+    assert "refused access" in text
+    assert "rate limit" not in text
+
+
+# --- settings -----------------------------------------------------------------
+
+
+def test_settings_take_their_defaults_from_one_place():
+    settings = GitHubStatsSettings.from_options({"owner": OWNER, "token": "t"})
+    assert settings.api_url == "https://api.github.com"
+    assert settings.cache_seconds == 3600
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"token": "t"},
+        {"owner": OWNER},
+        {"owner": OWNER, "token": "t", "colour": "blue"},
+        {"owner": OWNER, "token": "t", "cache_seconds": 0},
+        {"owner": OWNER, "token": "t", "concurrent_requests": True},
+        {"owner": OWNER, "token": "t", "request_timeout_seconds": "fast"},
+        {"owner": OWNER, "token": "t", "api_url": "http://api.github.com"},
+    ],
+)
+def test_settings_that_cannot_work_are_refused(options):
+    with pytest.raises(ValueError):
+        GitHubStatsSettings.from_options(options)

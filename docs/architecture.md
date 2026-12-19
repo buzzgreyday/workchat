@@ -112,10 +112,17 @@ Nothing in `app/services/chat/` imports `mcp`, and nothing in
 `app/services/tools/` imports `openai`. `backend/tool-servers.json` lists the
 optional servers in two sections. A `remote` server is configuration, not code:
 its URL, its headers, which of its tools to offer, which values arguments may
-take, a cap on result size and the progress code to show — one the frontend has
-words for, or startup refuses it. An `in_process` server is code in this
+take, which search syntax to refuse, a cap on result size and the progress code
+to show — one the frontend has words for, or startup refuses it. Searches are
+kept to the owner by refusing syntax rather than reading it: parsing a query to
+decide whether it stayed in bounds lost to `-user:owner`, then to
+`NOT (user:owner)`, then to `user:owner OR anything`, so the operators that can
+widen a query (`OR`, `NOT`, `AND`, a leading `-`, brackets) are configured as
+refused patterns and what is left gets the owner's qualifier. An `in_process` server is code in this
 package, named in the registry in `in_process.py`, and its entry says only
-whether it is `enabled`, its options and its progress code; switching one off
+whether it is `enabled`, its options and its progress code. Each server parses
+its own options — the loader checks an entry by asking the server's kind, and
+knows no option names itself; switching one off
 is flipping that boolean, and its entry is still checked while it is off. The
 CV's server is in neither section and in no registry: it is not optional, so
 nothing in the file can name it. Any string may say `${VAR}`, so
@@ -131,9 +138,14 @@ fine for one server and does not hold lists.
 adds up, and a model totalling a list of numbers is a model getting them wrong.
 It calls GitHub's REST and GraphQL APIs with the same read-only token and hands
 back figures already counted — repositories, language shares, a year's
-contributions — cached for an hour. It reports public work only: GraphQL also
-counts contributions to private repositories, and its calendar mixes them in,
-so neither is used.
+contributions — cached for an hour by default. It reports public work only, and
+builds every total from public parts: GraphQL's headline totals count whatever
+the token can see, private repositories included if it can see them, so each
+figure is summed from the per-repository lists with private ones dropped. The
+one argument that names a repository must be one of the owner's, checked
+against the list: a name like `x/../../someone-else/project` would otherwise
+resolve to someone else's. Its API address, cache time, concurrency and timeout
+are options in the file, with the defaults written out.
 
 The CV server runs in-process over the SDK's in-memory transport. The index is
 built at startup and lives here; a separate container would add a network hop

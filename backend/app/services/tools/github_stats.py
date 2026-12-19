@@ -8,30 +8,36 @@ REST and GraphQL APIs and hands back the totals, so the model reports a figure
 rather than computing one.
 
 Three tools: the owner's repositories, the language breakdown across them or one
-of them, and contributions over a year. Every figure is about public work only.
-GraphQL also reports how many contributions went to private repositories, and
-its contribution calendar counts them in; neither is used, so nothing a hirer is
-told discloses activity the owner has not made public.
+of them, and contributions over a year.
 
-Results are cached for an hour per question. The numbers change slowly, a
-language breakdown costs a request per repository, and GitHub's statistics are
-rate-limited per token — which is shared with the GitHub MCP server.
+**Public work only, and every total is built from public parts.** GraphQL's
+headline totals count every contribution the token can see, private ones
+included if the token can see private repositories. So none of them is used:
+each total is the sum of the per-repository figures for public repositories,
+and a token with wider access than intended still discloses nothing private.
 
-The owner is fixed when the server is built, from configuration. No tool takes
-one, so there is nothing for a policy to check: these tools cannot be pointed at
-anyone else.
+**The owner is fixed at build time.** No tool takes an owner, and the one
+argument that names a repository must be a plain name among the owner's own
+repositories — checked against the list, not just the spelling, because a path
+built from `x/../../someone-else/project` resolves to someone else's.
+
+Everything that is a choice rather than a fact — the owner, the token, the API
+address, how long results are cached, how many requests run at once — comes in
+through `GitHubStatsSettings` from `tool-servers.json`.
 """
 
 import asyncio
 import json
+import re
 import time
 from collections import Counter, defaultdict
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, fields
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import httpx
+import httpx2
 import mcp_types
 from mcp.server import Server, ServerRequestContext
 
@@ -42,11 +48,19 @@ REPOSITORIES_TOOL = "repositories"
 LANGUAGES_TOOL = "languages"
 CONTRIBUTIONS_TOOL = "contributions"
 
-API_URL = "https://api.github.com"
-CACHE_SECONDS = 60 * 60
-REQUEST_TIMEOUT_SECONDS = 15.0
-# Language breakdowns are a request per repository; this many at once.
-CONCURRENT_REQUESTS = 5
+# GraphQL's own ceiling on repositories per contribution list. A fact of the
+# API, not a setting: reaching it means the breakdown may be missing some.
+MAX_REPOSITORIES = 100
+# What a repository name may be on GitHub. Anything else — a slash, a dot
+# segment, a query string — is not a name and is refused before a path is built.
+_REPOSITORY_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
+
+_CONTRIBUTION_KINDS = {
+    "commits": "commitContributionsByRepository",
+    "pull_requests": "pullRequestContributionsByRepository",
+    "issues": "issueContributionsByRepository",
+    "reviews": "pullRequestReviewContributionsByRepository",
+}
 
 _CONTRIBUTIONS_QUERY = """
 query($login: String!, $from: DateTime!, $to: DateTime!) {
@@ -54,12 +68,7 @@ query($login: String!, $from: DateTime!, $to: DateTime!) {
     contributionsCollection(from: $from, to: $to) {
       startedAt
       endedAt
-      totalCommitContributions
-      totalPullRequestContributions
-      totalIssueContributions
-      totalPullRequestReviewContributions
-      totalRepositoryContributions
-      commitContributionsByRepository(maxRepositories: 100) {
+      commitContributionsByRepository(maxRepositories: %(max)d) {
         repository { nameWithOwner isPrivate }
         contributions(first: 100) {
           totalCount
@@ -67,24 +76,71 @@ query($login: String!, $from: DateTime!, $to: DateTime!) {
           nodes { occurredAt commitCount }
         }
       }
+      pullRequestContributionsByRepository(maxRepositories: %(max)d) {
+        repository { nameWithOwner isPrivate }
+        contributions { totalCount }
+      }
+      issueContributionsByRepository(maxRepositories: %(max)d) {
+        repository { nameWithOwner isPrivate }
+        contributions { totalCount }
+      }
+      pullRequestReviewContributionsByRepository(maxRepositories: %(max)d) {
+        repository { nameWithOwner isPrivate }
+        contributions { totalCount }
+      }
     }
   }
 }
-"""
+""" % {"max": MAX_REPOSITORIES}
 
 
 class GitHubError(Exception):
     """GitHub refused or failed a request. The message is fit for the model."""
 
 
+@dataclass(frozen=True, slots=True)
+class GitHubStatsSettings:
+    """Everything this server is configured with, from its `options` entry."""
+
+    owner: str
+    token: str
+    api_url: str = "https://api.github.com"
+    cache_seconds: int = 60 * 60
+    concurrent_requests: int = 5
+    request_timeout_seconds: float = 15.0
+
+    @classmethod
+    def from_options(cls, options: Mapping[str, Any]) -> "GitHubStatsSettings":
+        """
+        The settings, or a ValueError saying which option is wrong.
+
+        Called when the configuration is loaded, switched on or not, so a
+        mistake fails startup where it was made.
+        """
+        known = {f.name for f in fields(cls)}
+        unknown = set(options) - known
+        if unknown:
+            raise ValueError(f"unknown options {', '.join(sorted(unknown))}; known are {', '.join(sorted(known))}")
+        for required in ("owner", "token"):
+            if not isinstance(options.get(required), str) or not options[required]:
+                raise ValueError(f"'{required}' is required, as a string")
+        for name in ("cache_seconds", "concurrent_requests"):
+            if name in options and not _is_positive_int(options[name]):
+                raise ValueError(f"'{name}' is a positive whole number")
+        if "request_timeout_seconds" in options and not _is_positive_number(options["request_timeout_seconds"]):
+            raise ValueError("'request_timeout_seconds' is a positive number")
+        if "api_url" in options and not str(options["api_url"]).startswith("https://"):
+            raise ValueError("'api_url' must be an https:// address")
+        return cls(**options)
+
+
 class GitHubStatsServer:
     """The owner's public GitHub numbers, as an MCP server."""
 
-    def __init__(self, owner: str, token: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
-        self._owner = owner
-        self._token = token
+    def __init__(self, settings: GitHubStatsSettings, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+        self._settings = settings
         self._transport = transport
-        self._http: httpx.AsyncClient | None = None
+        self._http: httpx2.AsyncClient | None = None
         self._cache: dict[tuple[str, str], tuple[float, str]] = {}
         self.server: Server[Any] = Server(
             SERVER_NAME,
@@ -94,19 +150,18 @@ class GitHubStatsServer:
         )
 
     @classmethod
-    def build(cls, options: Mapping[str, str]) -> Server[Any]:
-        """The server, from its configured options: `owner` and `token`."""
-        return cls(owner=options["owner"], token=options["token"]).server
+    def build(cls, settings: GitHubStatsSettings) -> Server[Any]:
+        return cls(settings).server
 
     @asynccontextmanager
     async def _lifespan(self, server: Server[Any]) -> AsyncIterator[None]:
         """One HTTP client for the life of the session, closed with it."""
-        async with httpx.AsyncClient(
-            base_url=API_URL,
+        async with httpx2.AsyncClient(
+            base_url=self._settings.api_url,
             transport=self._transport,
-            timeout=REQUEST_TIMEOUT_SECONDS,
+            timeout=self._settings.request_timeout_seconds,
             headers={
-                "Authorization": f"Bearer {self._token}",
+                "Authorization": f"Bearer {self._settings.token}",
                 "Accept": "application/vnd.github+json",
                 "X-GitHub-Api-Version": "2022-11-28",
             },
@@ -130,10 +185,7 @@ class GitHubStatsServer:
                         "forks, size, creation date and last push, plus totals. Forks of other people's "
                         "projects are left out unless include_forks is true."
                     ),
-                    input_schema={
-                        "type": "object",
-                        "properties": {"include_forks": {"type": "boolean"}},
-                    },
+                    input_schema={"type": "object", "properties": {"include_forks": {"type": "boolean"}}},
                 ),
                 mcp_types.Tool(
                     name=LANGUAGES_TOOL,
@@ -148,8 +200,8 @@ class GitHubStatsServer:
                     name=CONTRIBUTIONS_TOOL,
                     description=(
                         "The owner's public GitHub activity over a year: commits, pull requests, issues "
-                        "and reviews, commits per repository and per month. The last twelve months, or "
-                        "a calendar year if one is given. Public contributions only."
+                        "and reviews, by repository, and commits by month. The last twelve months, or a "
+                        "calendar year if one is given. Public contributions only."
                     ),
                     input_schema={
                         "type": "object",
@@ -165,7 +217,7 @@ class GitHubStatsServer:
         arguments = dict(params.arguments or {})
         key = (params.name, json.dumps(arguments, sort_keys=True))
         cached = self._cache.get(key)
-        if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
+        if cached and time.monotonic() - cached[0] < self._settings.cache_seconds:
             return _text(cached[1])
         try:
             if params.name == REPOSITORIES_TOOL:
@@ -182,27 +234,13 @@ class GitHubStatsServer:
         self._cache[key] = (time.monotonic(), text)
         return _text(text)
 
+    # --- the tools -------------------------------------------------------------
+
     async def _repositories(self, include_forks: bool) -> dict[str, Any]:
         repos = [repo for repo in await self._own_repositories() if include_forks or not repo["fork"]]
-        listed = [
-            {
-                "name": repo["name"],
-                "description": repo.get("description"),
-                "language": repo.get("language"),
-                "stars": repo.get("stargazers_count", 0),
-                "forks": repo.get("forks_count", 0),
-                "size_kb": repo.get("size", 0),
-                "created": (repo.get("created_at") or "")[:10],
-                "last_push": (repo.get("pushed_at") or "")[:10],
-                "archived": repo.get("archived", False),
-                "is_fork": repo["fork"],
-                "topics": repo.get("topics", []),
-                "url": repo.get("html_url"),
-            }
-            for repo in sorted(repos, key=_last_push, reverse=True)
-        ]
+        listed = [_describe_repository(repo) for repo in sorted(repos, key=_last_push, reverse=True)]
         return {
-            "owner": self._owner,
+            "owner": self._settings.owner,
             "repository_count": len(listed),
             "total_stars": sum(repo["stars"] for repo in listed),
             "total_forks": sum(repo["forks"] for repo in listed),
@@ -212,19 +250,20 @@ class GitHubStatsServer:
         }
 
     async def _languages(self, repo: str) -> dict[str, Any]:
+        own = await self._own_repositories()
         if repo:
-            names = [repo]
+            names = [self._own_repository_name(repo, own)]
         else:
-            names = [r["name"] for r in await self._own_repositories() if not r["fork"]]
-        limit = asyncio.Semaphore(CONCURRENT_REQUESTS)
+            names = [r["name"] for r in own if not r["fork"]]
+        limit = asyncio.Semaphore(self._settings.concurrent_requests)
         breakdowns = await asyncio.gather(*(self._repository_languages(name, limit) for name in names))
         totals: Counter[str] = Counter()
         for breakdown in breakdowns:
             totals.update(breakdown)
         all_bytes = sum(totals.values())
         return {
-            "owner": self._owner,
-            "scope": f"repository {repo}" if repo else f"{len(names)} public repositories (forks excluded)",
+            "owner": self._settings.owner,
+            "scope": f"repository {names[0]}" if repo else f"{len(names)} public repositories (forks excluded)",
             "languages": [
                 {"language": language, "bytes": count, "percent": round(100 * count / all_bytes, 1)}
                 for language, count in totals.most_common()
@@ -232,72 +271,69 @@ class GitHubStatsServer:
             "note": "Shares of bytes of code, as GitHub measures them — not lines, and not time spent.",
         }
 
-    async def _repository_languages(self, name: str, limit: asyncio.Semaphore) -> dict[str, int]:
-        async with limit:
-            languages: dict[str, int] = await self._get(f"/repos/{self._owner}/{name}/languages")
-            return languages
-
     async def _contributions(self, year: Any) -> dict[str, Any]:
-        if year is not None:
-            if not isinstance(year, int) or not 2008 <= year <= datetime.now(UTC).year:
-                raise GitHubError("year must be a calendar year between 2008 and this one")
-            start = datetime(year, 1, 1, tzinfo=UTC)
-            end = min(datetime(year, 12, 31, 23, 59, 59, tzinfo=UTC), datetime.now(UTC))
-        else:
-            end = datetime.now(UTC)
-            start = end - timedelta(days=365)
-
+        start, end = _year_window(year)
         data = await self._graphql(
             _CONTRIBUTIONS_QUERY,
-            {"login": self._owner, "from": start.isoformat(), "to": end.isoformat()},
+            {"login": self._settings.owner, "from": start.isoformat(), "to": end.isoformat()},
         )
         user = data.get("user")
         if not user:
-            raise GitHubError(f"GitHub has no user '{self._owner}'")
+            raise GitHubError(f"GitHub has no user '{self._settings.owner}'")
         collection = user["contributionsCollection"]
 
-        public = [entry for entry in collection["commitContributionsByRepository"] if not entry["repository"]["isPrivate"]]
-        per_month: dict[str, int] = defaultdict(int)
-        complete = True
-        for entry in public:
-            contributions = entry["contributions"]
-            complete = complete and not contributions["pageInfo"]["hasNextPage"]
-            for day in contributions["nodes"]:
-                per_month[day["occurredAt"][:7]] += day["commitCount"]
+        by_kind = {kind: _public(collection[field]) for kind, field in _CONTRIBUTION_KINDS.items()}
+        commits_by_month, months_complete = _commits_by_month(by_kind["commits"])
+        truncated = any(len(collection[field]) >= MAX_REPOSITORIES for field in _CONTRIBUTION_KINDS.values())
 
-        return {
-            "owner": self._owner,
+        result: dict[str, Any] = {
+            "owner": self._settings.owner,
             "from": collection["startedAt"][:10],
             "to": collection["endedAt"][:10],
-            "commits": collection["totalCommitContributions"],
-            "pull_requests": collection["totalPullRequestContributions"],
-            "issues": collection["totalIssueContributions"],
-            "reviews": collection["totalPullRequestReviewContributions"],
-            "repositories_created": collection["totalRepositoryContributions"],
-            "commits_by_repository": {
-                entry["repository"]["nameWithOwner"]: entry["contributions"]["totalCount"] for entry in public
-            },
-            "commits_by_month": dict(sorted(per_month.items())),
-            "note": (
-                "Public contributions only. "
-                + ("" if complete else
-                   "Commits per month count at most 100 active days per repository, and some "
-                   "repositories had more, so the monthly figures undercount; the totals are exact.")
-            ),
         }
+        for kind, entries in by_kind.items():
+            result[kind] = sum(entry["contributions"]["totalCount"] for entry in entries)
+        result["commits_by_repository"] = {
+            entry["repository"]["nameWithOwner"]: entry["contributions"]["totalCount"] for entry in by_kind["commits"]
+        }
+        result["commits_by_month"] = commits_by_month
+        result["note"] = _contributions_note(months_complete=months_complete, truncated=truncated)
+        return result
+
+    # --- GitHub ----------------------------------------------------------------
 
     async def _own_repositories(self) -> list[dict[str, Any]]:
         repos: list[dict[str, Any]] = []
         page = 1
         while True:
             batch = await self._get(
-                f"/users/{self._owner}/repos",
+                f"/users/{self._settings.owner}/repos",
                 params={"type": "owner", "per_page": 100, "page": page, "sort": "pushed"},
             )
             repos.extend(batch)
             if len(batch) < 100:
                 return repos
             page += 1
+
+    def _own_repository_name(self, repo: str, own: list[dict[str, Any]]) -> str:
+        """
+        `repo` as one of the owner's repositories, or a refusal.
+
+        The spelling is checked first, so nothing that is not a name reaches a
+        path; then membership, so a name that is valid but someone else's — or
+        nobody's — is refused rather than looked up under the owner.
+        """
+        if not _REPOSITORY_NAME.match(repo) or repo in {".", ".."}:
+            raise GitHubError(f"'{repo}' is not a repository name")
+        for candidate in own:
+            if candidate["name"].lower() == repo.lower():
+                return str(candidate["name"])
+        raise GitHubError(f"{self._settings.owner} has no public repository called '{repo}'")
+
+    async def _repository_languages(self, name: str, limit: asyncio.Semaphore) -> dict[str, int]:
+        async with limit:
+            languages: dict[str, int] = await self._get(f"/repos/{self._settings.owner}/{name}/languages")
+            return languages
 
     async def _get(self, path: str, params: Mapping[str, Any] | None = None) -> Any:
         response = await self._request("GET", path, params=params)
@@ -311,25 +347,118 @@ class GitHubStatsServer:
         data: dict[str, Any] = body.get("data") or {}
         return data
 
-    async def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+    async def _request(self, method: str, path: str, **kwargs: Any) -> httpx2.Response:
         if self._http is None:
             raise GitHubError("the statistics server is not connected")
         try:
             response = await self._http.request(method, path, **kwargs)
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             logger.warning("GitHub request failed", extra={"path": path, "error": repr(exc)})
             raise GitHubError("GitHub could not be reached") from exc
-        if response.status_code == 404:
-            raise GitHubError(f"GitHub has nothing at {path}")
-        if response.status_code in (403, 429):
-            raise GitHubError("GitHub's rate limit for this server is used up; try again later")
         if response.is_error:
-            raise GitHubError(f"GitHub answered {response.status_code}")
+            raise _refusal(response, path)
         return response
+
+
+def _refusal(response: httpx2.Response, path: str) -> GitHubError:
+    """
+    What a failed response means, in words the model can pass on.
+
+    A 403 is a rate limit only when GitHub says so — in its headers, or in the
+    message of a secondary limit. Any other 403 is the token not being allowed,
+    which no amount of waiting fixes, and is logged with GitHub's own reason.
+    """
+    message = _message(response)
+    rate_limited = (
+        response.status_code == 429
+        or response.headers.get("x-ratelimit-remaining") == "0"
+        or "rate limit" in message.lower()
+    )
+    if rate_limited:
+        return GitHubError("GitHub's rate limit for this server is used up; try again later")
+    logger.warning("GitHub refused a request", extra={"path": path, "status": response.status_code, "reason": message})
+    if response.status_code == 404:
+        return GitHubError(f"GitHub has nothing at {path}")
+    if response.status_code in (401, 403):
+        return GitHubError("GitHub refused access to this; the statistics are unavailable")
+    return GitHubError(f"GitHub answered {response.status_code}")
+
+
+def _message(response: httpx2.Response) -> str:
+    try:
+        body = response.json()
+    except ValueError:
+        return response.text[:200]
+    return str(body.get("message", "")) if isinstance(body, dict) else ""
+
+
+def _public(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [entry for entry in entries if not entry["repository"]["isPrivate"]]
+
+
+def _commits_by_month(entries: list[dict[str, Any]]) -> tuple[dict[str, int], bool]:
+    """Commits per month, and whether every active day was counted."""
+    per_month: dict[str, int] = defaultdict(int)
+    complete = True
+    for entry in entries:
+        contributions = entry["contributions"]
+        complete = complete and not contributions["pageInfo"]["hasNextPage"]
+        for day in contributions["nodes"]:
+            per_month[day["occurredAt"][:7]] += day["commitCount"]
+    return dict(sorted(per_month.items())), complete
+
+
+def _contributions_note(*, months_complete: bool, truncated: bool) -> str:
+    parts = ["Public contributions only."]
+    if truncated:
+        parts.append(
+            f"GitHub lists at most {MAX_REPOSITORIES} repositories per kind of contribution and that "
+            "limit was reached, so every figure may be an undercount."
+        )
+    elif not months_complete:
+        parts.append(
+            "Commits per month count at most 100 active days per repository, and some repositories "
+            "had more, so the monthly figures undercount; the totals are exact."
+        )
+    return " ".join(parts)
+
+
+def _year_window(year: Any) -> tuple[datetime, datetime]:
+    now = datetime.now(UTC)
+    if year is None:
+        return now - timedelta(days=365), now
+    if not isinstance(year, int) or not 2008 <= year <= now.year:
+        raise GitHubError("year must be a calendar year between 2008 and this one")
+    return datetime(year, 1, 1, tzinfo=UTC), min(datetime(year, 12, 31, 23, 59, 59, tzinfo=UTC), now)
+
+
+def _describe_repository(repo: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "name": repo["name"],
+        "description": repo.get("description"),
+        "language": repo.get("language"),
+        "stars": repo.get("stargazers_count", 0),
+        "forks": repo.get("forks_count", 0),
+        "size_kb": repo.get("size", 0),
+        "created": (repo.get("created_at") or "")[:10],
+        "last_push": (repo.get("pushed_at") or "")[:10],
+        "archived": repo.get("archived", False),
+        "is_fork": repo["fork"],
+        "topics": repo.get("topics", []),
+        "url": repo.get("html_url"),
+    }
 
 
 def _last_push(repo: Mapping[str, Any]) -> str:
     return str(repo.get("pushed_at") or "")
+
+
+def _is_positive_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _is_positive_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and value > 0
 
 
 def _text(text: str, *, is_error: bool = False) -> mcp_types.CallToolResult:

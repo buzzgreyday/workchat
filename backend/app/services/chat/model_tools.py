@@ -45,10 +45,17 @@ class ModelTools:
     """What the model may call, and what it gets back."""
 
     def __init__(self, provider: ToolProvider) -> None:
+        """
+        Over a provider whose tools are already known — the router has started.
+
+        The schemas are built here, once: they go with every model call of
+        every turn, and the tools behind them do not change until restart.
+        """
         self._provider = provider
+        self._schemas = [_as_function(tool) for tool in provider.list_tools()]
 
     def schemas(self) -> list[ChatCompletionFunctionToolParam]:
-        return [_as_function(tool) for tool in self._provider.list_tools()]
+        return self._schemas
 
     def progress_code(self, name: str) -> str:
         tool = self._provider.describe(name)

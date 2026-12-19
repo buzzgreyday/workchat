@@ -6,7 +6,11 @@
       "instructions": "Counted statistics about the CV owner's public GitHub work (account ${GITHUB_OWNER}): repositories, language shares and contributions over a year. Use these for any question about how much, how many or how often — report the figures they give rather than adding numbers up yourself. Public work only.",
       "options": {
         "owner": "${GITHUB_OWNER}",
-        "token": "${GITHUB_MCP_TOKEN}"
+        "token": "${GITHUB_MCP_TOKEN}",
+        "api_url": "https://api.github.com",
+        "cache_seconds": 3600,
+        "concurrent_requests": 5,
+        "request_timeout_seconds": 15
       }
     }
   },
@@ -39,6 +43,13 @@
         },
         "search_owners": [
           "${GITHUB_OWNER}"
+        ],
+        "refused_query_patterns": [
+          "\\bOR\\b",
+          "\\bNOT\\b",
+          "\\bAND\\b",
+          "(^|\\s)-",
+          "[()]"
         ],
         "max_result_chars": 20000
       }

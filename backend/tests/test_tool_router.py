@@ -300,3 +300,11 @@ def test_only_a_broken_connection_counts_as_one():
     assert is_broken_connection(ExceptionGroup("wrapped", [ConnectionRefusedError()]))
     assert not is_broken_connection(ValueError("bad reply"))
     assert not is_broken_connection(MCPError(code=-32000, message="rate limited"))
+
+
+async def test_an_omitted_owner_is_refused_through_the_router(router, echo):
+    """The tool takes `owner`, so leaving it out is not a way past the limit."""
+    outcome = await router.call_tool("echo_get_file_contents", {})
+    assert outcome.is_error
+    assert "'owner' is required" in outcome.text
+    assert echo.calls == []
