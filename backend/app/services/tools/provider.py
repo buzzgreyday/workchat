@@ -17,7 +17,8 @@ from typing import Any, Protocol
 # this list and the frontend's in step. A new code goes in both, words first.
 KNOWLEDGE_LOOKUP = "knowledge_lookup"
 CODE_LOOKUP = "code_lookup"
-PROGRESS_CODES = frozenset({KNOWLEDGE_LOOKUP, CODE_LOOKUP})
+STATS_LOOKUP = "stats_lookup"
+PROGRESS_CODES = frozenset({KNOWLEDGE_LOOKUP, CODE_LOOKUP, STATS_LOOKUP})
 # What a tool announces when nothing says otherwise.
 DEFAULT_PROGRESS_CODE = KNOWLEDGE_LOOKUP
 

@@ -39,6 +39,12 @@ does travel back to the hirer's browser inside the signed history, as the CV's
 search results always have — it is the owner's public code, so that is the
 hirer seeing what they asked about.
 
+The statistics (`github_stats`) send GitHub nothing from the question but,
+at most, a repository name or a year. They report public work only: GitHub
+also counts the owner's contributions to private repositories, and those
+figures are dropped before the model sees anything, so a hirer is never told
+about activity the owner has not made public.
+
 The token should be fine-grained, read-only, and limited to public
 repositories (see [deployment.md](deployment.md#github-in-the-chat)), and the
 backend also refuses calls naming any other owner. Repository content is text

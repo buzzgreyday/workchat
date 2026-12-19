@@ -1,5 +1,16 @@
 {
-  "servers": {
+  "in_process": {
+    "github_stats": {
+      "enabled": true,
+      "progress_code": "stats_lookup",
+      "instructions": "Counted statistics about the CV owner's public GitHub work (account ${GITHUB_OWNER}): repositories, language shares and contributions over a year. Use these for any question about how much, how many or how often — report the figures they give rather than adding numbers up yourself. Public work only.",
+      "options": {
+        "owner": "${GITHUB_OWNER}",
+        "token": "${GITHUB_MCP_TOKEN}"
+      }
+    }
+  },
+  "remote": {
     "github": {
       "transport": "streamable-http",
       "url": "https://api.githubcopilot.com/mcp/",
@@ -21,8 +32,14 @@
           "search_code",
           "search_repositories"
         ],
-        "allowed_arguments": {"owner": ["${GITHUB_OWNER}"]},
-        "search_owners": ["${GITHUB_OWNER}"],
+        "allowed_arguments": {
+          "owner": [
+            "${GITHUB_OWNER}"
+          ]
+        },
+        "search_owners": [
+          "${GITHUB_OWNER}"
+        ],
         "max_result_chars": 20000
       }
     }

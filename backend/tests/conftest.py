@@ -183,7 +183,7 @@ async def model_tools():
     A fixture, because the ASGI transport the client drives does not run the
     lifespan, and the route reads the tools the lifespan would have built.
     """
-    router = await open_tool_router(get_search(), remote=())
+    router = await open_tool_router(get_search())
     try:
         yield ModelTools(router)
     finally:

@@ -6,15 +6,18 @@ new server rather than another branch in an `if name == ...` chain, which is
 what adding one used to mean. The CV server runs in this process over the
 SDK's in-memory transport: the index it reads is built at startup and lives
 here, and putting it behind a network hop or in its own container would add a
-moving part for no gain. Remote servers — GitHub first — are declared in
-`backend/tool-servers.json`, with their secrets in the environment.
+moving part for no gain. Optional servers are declared in
+`backend/tool-servers.json`, with their secrets in the environment: in-process
+ones (GitHub statistics) switched on or off by `enabled`, and remote ones
+(GitHub's own server) by whether their variables are set.
 
 ```
 chat/model_tools.py   ModelTools      OpenAI-shaped: schemas, JSON arguments
   └─ provider.py      ToolProvider    the only contract the chat depends on
        └─ router.py   ToolRouter      public names, routing, policy per server
             └─ connection.py          one MCP session per server
-                 ├─ cv_entries.py     in-process
+                 ├─ cv_entries.py     in-process, always
+                 ├─ github_stats.py   in-process, optional (in_process.py)
                  └─ a remote server   streamable HTTP
 ```
 
@@ -37,7 +40,13 @@ allowlist are what limit what such text could talk the model into.
 """
 
 from app.services.tools.assembly import open_tool_router
-from app.services.tools.config import ToolServerConfig, ToolServerConfigError, load_tool_servers
+from app.services.tools.config import (
+    InProcessServerConfig,
+    RemoteServerConfig,
+    ToolServerConfigError,
+    ToolServersConfig,
+    load_tool_servers,
+)
 from app.services.tools.provider import (
     DEFAULT_PROGRESS_CODE,
     PROGRESS_CODES,
@@ -54,8 +63,10 @@ __all__ = [
     "ToolOutcome",
     "ToolProvider",
     "ToolRouter",
-    "ToolServerConfig",
+    "InProcessServerConfig",
+    "RemoteServerConfig",
     "ToolServerConfigError",
+    "ToolServersConfig",
     "load_tool_servers",
     "open_tool_router",
 ]

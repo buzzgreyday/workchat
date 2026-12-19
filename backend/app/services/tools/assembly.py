@@ -2,16 +2,16 @@
 The tool servers this application runs with, put together.
 
 The one place that knows which servers exist: the CV, always, and whatever the
-tool-server file declares. The router does not know the CV is special, and the
-CV server does not know it is being routed.
+tool-server file switches on — in-process servers from the registry in
+`in_process.py`, remote ones by URL. The router does not know the CV is
+special, and the CV server does not know it is being routed.
 """
-
-from collections.abc import Sequence
 
 from app.services.search import CVSearch
 from app.services.tools import cv_entries
-from app.services.tools.config import ToolServerConfig
+from app.services.tools.config import InProcessServerConfig, RemoteServerConfig, ToolServersConfig
 from app.services.tools.connection import InProcessConnection, StreamableHttpConnection
+from app.services.tools.in_process import IN_PROCESS_SERVERS
 from app.services.tools.policy import ToolPolicy
 from app.services.tools.router import ToolRouter, ToolServer
 
@@ -32,7 +32,18 @@ def cv_tool_server(search: CVSearch) -> ToolServer:
     )
 
 
-def remote_tool_server(config: ToolServerConfig) -> ToolServer:
+def in_process_tool_server(config: InProcessServerConfig) -> ToolServer:
+    """An optional server from this process, prefixed with its name."""
+    return ToolServer(
+        connection=InProcessConnection(IN_PROCESS_SERVERS[config.name].build(config.options)),
+        policy=ToolPolicy(),
+        progress_code=config.progress_code,
+        instructions=config.instructions,
+        prefix=f"{config.name}_",
+    )
+
+
+def remote_tool_server(config: RemoteServerConfig) -> ToolServer:
     """A server from the tool-server file, prefixed with its name."""
     return ToolServer(
         connection=StreamableHttpConnection(config.name, config.url, dict(config.headers)),
@@ -43,8 +54,14 @@ def remote_tool_server(config: ToolServerConfig) -> ToolServer:
     )
 
 
-async def open_tool_router(search: CVSearch, remote: Sequence[ToolServerConfig]) -> ToolRouter:
-    """A started router over the CV and every configured remote server."""
+async def open_tool_router(search: CVSearch, servers: ToolServersConfig = ToolServersConfig()) -> ToolRouter:
+    """A started router over the CV and every optional server switched on; the CV alone by default."""
     router = ToolRouter()
-    await router.start([cv_tool_server(search), *(remote_tool_server(config) for config in remote)])
+    await router.start(
+        [
+            cv_tool_server(search),
+            *(in_process_tool_server(config) for config in servers.in_process),
+            *(remote_tool_server(config) for config in servers.remote),
+        ]
+    )
     return router

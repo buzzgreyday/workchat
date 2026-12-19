@@ -6,7 +6,9 @@ import json
 import pytest
 
 from app.common.config import BACKEND_DIR
-from app.services.tools.config import ToolServerConfigError, load_tool_servers
+from app.services.tools.config import ToolServerConfigError, ToolServersConfig, load_tool_servers
+
+COMMITTED = BACKEND_DIR / "tool-servers.json"
 
 GITHUB = {
     "url": "https://example.test/mcp/",
@@ -20,6 +22,15 @@ GITHUB = {
     },
 }
 
+STATS = {
+    "enabled": True,
+    "progress_code": "stats_lookup",
+    "instructions": "Counted figures for ${GITHUB_OWNER}.",
+    "options": {"owner": "${GITHUB_OWNER}", "token": "${GITHUB_MCP_TOKEN}"},
+}
+
+BOTH_SET = {"GITHUB_MCP_TOKEN": "t0ken", "GITHUB_OWNER": "octo-owner"}
+
 
 async def load(tmp_path, document, environ=None):
     path = tmp_path / "tool-servers.json"
@@ -27,8 +38,20 @@ async def load(tmp_path, document, environ=None):
     return await load_tool_servers(path, environ or {})
 
 
+def remote(entry):
+    return {"remote": {"github": entry}}
+
+
+def in_process(entry, name="github_stats"):
+    return {"in_process": {name: entry}}
+
+
+# --- remote servers -----------------------------------------------------------
+
+
 async def test_a_secret_is_filled_from_the_environment(tmp_path):
-    (server,) = await load(tmp_path, {"servers": {"github": GITHUB}}, {"GITHUB_MCP_TOKEN": "t0ken"})
+    loaded = await load(tmp_path, remote(GITHUB), {"GITHUB_MCP_TOKEN": "t0ken"})
+    (server,) = loaded.remote
     assert server.name == "github"
     assert server.headers["Authorization"] == "Bearer t0ken"
     assert server.progress_code == "code_lookup"
@@ -37,11 +60,11 @@ async def test_a_secret_is_filled_from_the_environment(tmp_path):
 
 
 async def test_a_server_without_its_secret_is_switched_off_not_fatal(tmp_path):
-    assert await load(tmp_path, {"servers": {"github": GITHUB}}) == ()
+    assert await load(tmp_path, remote(GITHUB)) == ToolServersConfig()
 
 
 async def test_an_empty_secret_counts_as_unset(tmp_path):
-    assert await load(tmp_path, {"servers": {"github": GITHUB}}, {"GITHUB_MCP_TOKEN": ""}) == ()
+    assert await load(tmp_path, remote(GITHUB), {"GITHUB_MCP_TOKEN": ""}) == ToolServersConfig()
 
 
 async def test_malformed_json_stops_startup(tmp_path):
@@ -53,19 +76,20 @@ async def test_a_misspelt_key_stops_startup(tmp_path):
     """A typo would otherwise run the server without the limit it meant to set."""
     entry = {**GITHUB, "policy": {**GITHUB["policy"], "max_result_char": 5}}
     with pytest.raises(ToolServerConfigError, match="max_result_char"):
-        await load(tmp_path, {"servers": {"github": entry}}, {"GITHUB_MCP_TOKEN": "t"})
+        await load(tmp_path, remote(entry), {"GITHUB_MCP_TOKEN": "t"})
 
 
 async def test_a_mistake_fails_even_while_the_server_is_switched_off(tmp_path):
     """Dev and CI run without a token; a typo must fail there, not on the first deploy that has one."""
     entry = {**GITHUB, "polcy": GITHUB["policy"]}
     with pytest.raises(ToolServerConfigError, match="polcy"):
-        await load(tmp_path, {"servers": {"github": entry}})
+        await load(tmp_path, remote(entry))
 
 
-async def test_the_committed_file_is_valid_with_nothing_set():
-    """The same check CI gets: no token, no owner, and still no mistake."""
-    assert await load_tool_servers(BACKEND_DIR / "tool-servers.json", {}) == ()
+async def test_an_unknown_section_stops_startup(tmp_path):
+    """The old single `servers` section, say: it would otherwise be silently ignored."""
+    with pytest.raises(ToolServerConfigError, match="servers"):
+        await load(tmp_path, {"servers": {"github": GITHUB}})
 
 
 @pytest.mark.parametrize(
@@ -82,7 +106,7 @@ async def test_the_committed_file_is_valid_with_nothing_set():
 )
 async def test_values_that_cannot_work_stop_startup(tmp_path, change):
     with pytest.raises(ToolServerConfigError):
-        await load(tmp_path, {"servers": {"github": {**GITHUB, **change}}}, {"GITHUB_MCP_TOKEN": "t"})
+        await load(tmp_path, remote({**GITHUB, **change}), {"GITHUB_MCP_TOKEN": "t"})
 
 
 async def test_a_missing_file_stops_startup(tmp_path):
@@ -97,25 +121,90 @@ async def test_a_variable_fills_any_string_in_the_entry(tmp_path):
         "instructions": "Only ${GITHUB_OWNER}'s repositories.",
         "policy": {"allowed_arguments": {"owner": ["${GITHUB_OWNER}"]}, "search_owners": ["${GITHUB_OWNER}"]},
     }
-    (server,) = await load(
-        tmp_path, {"servers": {"github": entry}}, {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "Octo-Owner"}
-    )
+    loaded = await load(tmp_path, remote(entry), {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "Octo-Owner"})
+    (server,) = loaded.remote
     assert server.instructions == "Only Octo-Owner's repositories."
     assert server.policy.allowed_arguments["owner"] == frozenset({"octo-owner"})
     assert server.policy.search_owners == ("Octo-Owner",)
 
 
+# --- in-process servers -------------------------------------------------------
+
+
+async def test_an_in_process_server_switched_on_is_loaded_with_its_options(tmp_path):
+    loaded = await load(tmp_path, in_process(STATS), BOTH_SET)
+    (stats,) = loaded.in_process
+    assert stats.name == "github_stats"
+    assert stats.options == {"owner": "octo-owner", "token": "t0ken"}
+    assert stats.progress_code == "stats_lookup"
+    assert stats.instructions == "Counted figures for octo-owner."
+
+
+async def test_an_in_process_server_switched_off_is_not_loaded(tmp_path):
+    loaded = await load(tmp_path, in_process({**STATS, "enabled": False}), BOTH_SET)
+    assert loaded.in_process == ()
+
+
+async def test_switched_off_needs_no_variables(tmp_path):
+    """Off is off: no warning about a token it would not use."""
+    assert await load(tmp_path, in_process({**STATS, "enabled": False})) == ToolServersConfig()
+
+
+async def test_switched_on_without_its_variables_is_skipped_not_fatal(tmp_path):
+    assert await load(tmp_path, in_process(STATS), {"GITHUB_OWNER": "octo-owner"}) == ToolServersConfig()
+
+
+async def test_the_cv_server_cannot_be_configured(tmp_path):
+    """It is not optional, so no entry may name it — not even to switch it on."""
+    with pytest.raises(ToolServerConfigError, match="not one this application has"):
+        await load(tmp_path, in_process({"enabled": False, "options": {}}, name="cv_entries"), BOTH_SET)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"enabled": "yes"},
+        {"options": {"owner": "x"}},
+        {"options": {"owner": "x", "token": "y", "colour": "z"}},
+        {"progress_code": "docs_lookup"},
+        {"url": "https://example.test"},
+    ],
+)
+async def test_an_in_process_entry_that_cannot_work_stops_startup_even_switched_off(tmp_path, change):
+    entry = {**STATS, "enabled": False, **change}
+    with pytest.raises(ToolServerConfigError):
+        await load(tmp_path, in_process(entry), BOTH_SET)
+
+
+async def test_enabled_is_required(tmp_path):
+    entry = {key: value for key, value in STATS.items() if key != "enabled"}
+    with pytest.raises(ToolServerConfigError, match="enabled"):
+        await load(tmp_path, in_process(entry), BOTH_SET)
+
+
+# --- the committed file -------------------------------------------------------
+
+
 async def test_the_committed_file_loads(tmp_path):
-    """The file the deploy ships with, which is also how GitHub is described."""
-    environ = {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"}
-    (github,) = await load_tool_servers(BACKEND_DIR / "tool-servers.json", environ)
+    """The file the deploy ships with: statistics on, GitHub's own server read-only."""
+    loaded = await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"})
+    (github,) = loaded.remote
     assert github.headers["X-MCP-Readonly"] == "true"
     assert github.policy.allowed_arguments["owner"] == frozenset({"octo-owner"})
     assert github.policy.search_owners == ("octo-owner",)
     assert "octo-owner" in github.instructions
     assert github.progress_code == "code_lookup"
+    (stats,) = loaded.in_process
+    assert stats.name == "github_stats"
+    assert stats.options["owner"] == "octo-owner"
+    assert stats.progress_code == "stats_lookup"
 
 
-async def test_the_committed_file_names_no_owner_of_its_own(tmp_path):
-    """Without an owner set, GitHub stays off rather than reading anyone's."""
-    assert await load_tool_servers(BACKEND_DIR / "tool-servers.json", {"GITHUB_MCP_TOKEN": "t"}) == ()
+async def test_the_committed_file_names_no_owner_of_its_own():
+    """Without an owner set, nothing GitHub-related starts rather than reading anyone's."""
+    assert await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t"}) == ToolServersConfig()
+
+
+async def test_the_committed_file_is_valid_with_nothing_set():
+    """The same check CI gets: no token, no owner, and still no mistake."""
+    assert await load_tool_servers(COMMITTED, {}) == ToolServersConfig()

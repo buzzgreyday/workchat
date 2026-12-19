@@ -25,7 +25,7 @@ async def tools(tmp_path):
         "---\ntitle: Bio\ntype: bio\ntags: [philosophy]\nsummary: Background.\n---\n"
         "Background in philosophy.\n"
     )
-    router = await open_tool_router(CVSearch(resources_dir=tmp_path), remote=())
+    router = await open_tool_router(CVSearch(resources_dir=tmp_path))
     try:
         yield ModelTools(router)
     finally:

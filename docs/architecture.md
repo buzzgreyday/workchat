@@ -103,15 +103,22 @@ run_turn            the loop
        └─ ToolProvider   the one contract the chat depends on
             └─ ToolRouter     services/tools — public names, routing, a policy per server
                  └─ one MCP session per server
-                      ├─ cv_entries   in this process: search_entry_index, read_entry_full
-                      └─ github       GitHub's hosted server, read-only, when configured
+                      ├─ cv_entries     in this process, always: search_entry_index, read_entry_full
+                      ├─ github_stats   in this process, optional: repositories, languages, contributions
+                      └─ github         GitHub's hosted server, read-only, when configured
 ```
 
 Nothing in `app/services/chat/` imports `mcp`, and nothing in
-`app/services/tools/` imports `openai`. Adding a capability is a server in
-`backend/tool-servers.json`, not code: its URL, its headers, which of its tools to offer, which values arguments may take, a cap on
-result size and the progress code to show — one the frontend has words for, or
-startup refuses it. Any string may say `${VAR}`, so
+`app/services/tools/` imports `openai`. `backend/tool-servers.json` lists the
+optional servers in two sections. A `remote` server is configuration, not code:
+its URL, its headers, which of its tools to offer, which values arguments may
+take, a cap on result size and the progress code to show — one the frontend has
+words for, or startup refuses it. An `in_process` server is code in this
+package, named in the registry in `in_process.py`, and its entry says only
+whether it is `enabled`, its options and its progress code; switching one off
+is flipping that boolean, and its entry is still checked while it is off. The
+CV's server is in neither section and in no registry: it is not optional, so
+nothing in the file can name it. Any string may say `${VAR}`, so
 secrets and the owner's account come from the environment and the file names
 nobody. A server needing a variable that is unset is skipped, which is how
 GitHub is off by default; a file that cannot be read stops
@@ -119,6 +126,14 @@ startup. The file is checked before its variables are, so a mistake in it fails
 in dev and CI, where no token is set, rather than on the first deploy that has
 one. The alternative — an environment variable per setting per server — was
 fine for one server and does not hold lists.
+
+`github_stats` exists because GitHub's own server reads and lists but never
+adds up, and a model totalling a list of numbers is a model getting them wrong.
+It calls GitHub's REST and GraphQL APIs with the same read-only token and hands
+back figures already counted — repositories, language shares, a year's
+contributions — cached for an hour. It reports public work only: GraphQL also
+counts contributions to private repositories, and its calendar mixes them in,
+so neither is used.
 
 The CV server runs in-process over the SDK's in-memory transport. The index is
 built at startup and lives here; a separate container would add a network hop

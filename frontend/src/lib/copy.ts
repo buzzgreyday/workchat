@@ -54,6 +54,7 @@ export const PROGRESS = {
   composing: "Thinking…",
   knowledge_lookup: "Searching the CV…",
   code_lookup: "Reading the code on GitHub…",
+  stats_lookup: "Counting up the GitHub numbers…",
 } as const;
 
 export const NO_LINK_MESSAGE =

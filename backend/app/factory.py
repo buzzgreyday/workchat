@@ -40,10 +40,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # which is what turns a broken resources mount into a failed deploy instead
     # of a live site that denies everything it is asked.
     await get_search().load()
-    # After the index, which the CV's tools are built from. A remote server
+    # After the index, which the CV's tools are built from. An optional server
     # that does not answer is left out; the CV's own failing stops startup.
-    remote = await load_tool_servers(settings.tool_servers_path, os.environ)
-    tool_router = await open_tool_router(get_search(), remote)
+    optional = await load_tool_servers(settings.tool_servers_path, os.environ)
+    tool_router = await open_tool_router(get_search(), optional)
     app.state.model_tools = ModelTools(tool_router)
     try:
         yield

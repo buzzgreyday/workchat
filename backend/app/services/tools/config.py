@@ -1,5 +1,11 @@
 """
-Which remote tool servers to connect to, read from `tool-servers.json`.
+Which optional tool servers to run, read from `tool-servers.json`.
+
+Two kinds, in two sections. `remote` servers are reached over the network — a
+URL, headers, a policy. `in_process` servers run inside this process and are
+named from a fixed list (`in_process.py`); each has `enabled`, so one is
+switched on or off by flipping a boolean rather than deleting its entry. The
+CV's own server is in neither: it is not optional.
 
 A file rather than a set of environment variables per server, because a server
 is a structured thing — a URL, headers, a policy with lists in it — and more of
@@ -33,12 +39,15 @@ from typing import Any
 import aiofiles
 
 from app.common.logging.logging import logger
+from app.services.tools.in_process import IN_PROCESS_SERVERS
 from app.services.tools.policy import ToolPolicy
 from app.services.tools.provider import DEFAULT_PROGRESS_CODE, PROGRESS_CODES
 
 _ENV_REFERENCE = re.compile(r"\$\{([A-Z0-9_]+)\}")
 _SERVER_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+_SECTIONS = {"remote", "in_process"}
 _SERVER_KEYS = {"transport", "url", "headers", "progress_code", "instructions", "policy"}
+_IN_PROCESS_KEYS = {"enabled", "progress_code", "instructions", "options"}
 _POLICY_KEYS = {"allowed_tools", "allowed_arguments", "search_owners", "max_result_chars"}
 _TRANSPORTS = {"streamable-http"}
 
@@ -56,7 +65,7 @@ class _MissingVariable(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class ToolServerConfig:
+class RemoteServerConfig:
     """One remote server, with its `${VAR}`s already filled in."""
 
     name: str
@@ -67,8 +76,26 @@ class ToolServerConfig:
     instructions: str = ""
 
 
-async def load_tool_servers(path: Path, environ: Mapping[str, str]) -> tuple[ToolServerConfig, ...]:
-    """Every server the file declares whose variables the environment has."""
+@dataclass(frozen=True, slots=True)
+class InProcessServerConfig:
+    """One in-process server that is switched on, with its options filled in."""
+
+    name: str
+    options: Mapping[str, str] = field(default_factory=dict)
+    progress_code: str = DEFAULT_PROGRESS_CODE
+    instructions: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ToolServersConfig:
+    """The optional servers to start: those switched on whose variables are set."""
+
+    remote: tuple[RemoteServerConfig, ...] = ()
+    in_process: tuple[InProcessServerConfig, ...] = ()
+
+
+async def load_tool_servers(path: Path, environ: Mapping[str, str]) -> ToolServersConfig:
+    """Every server the file declares that is switched on and whose variables the environment has."""
     try:
         async with aiofiles.open(path) as f:
             raw = await f.read()
@@ -79,20 +106,32 @@ async def load_tool_servers(path: Path, environ: Mapping[str, str]) -> tuple[Too
     except json.JSONDecodeError as exc:
         raise ToolServerConfigError(f"{path} is not valid JSON: {exc}")
 
-    servers = _require_mapping(document, "the file").get("servers", {})
-    loaded: list[ToolServerConfig] = []
-    for name, entry in _require_mapping(servers, "'servers'").items():
+    document = _require_mapping(document, "the file")
+    _reject_unknown_keys(document, _SECTIONS, "the file")
+
+    remote: list[RemoteServerConfig] = []
+    for name, entry in _require_mapping(document.get("remote", {}), "'remote'").items():
         try:
-            loaded.append(parse_server(name, entry, environ))
+            remote.append(parse_server(name, entry, environ))
         except _MissingVariable as missing:
-            logger.warning(
-                "Tool server skipped: a variable it needs is not set",
-                extra={"server": name, "variable": missing.variable},
-            )
-    return tuple(loaded)
+            _log_skipped(name, missing)
+
+    in_process: list[InProcessServerConfig] = []
+    for name, entry in _require_mapping(document.get("in_process", {}), "'in_process'").items():
+        try:
+            server = parse_in_process_server(name, entry, environ)
+        except _MissingVariable as missing:
+            _log_skipped(name, missing)
+            continue
+        if server is None:
+            logger.info("Tool server switched off", extra={"server": name})
+        else:
+            in_process.append(server)
+
+    return ToolServersConfig(remote=tuple(remote), in_process=tuple(in_process))
 
 
-def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> ToolServerConfig:
+def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> RemoteServerConfig:
     """
     One server's entry, validated, with `${VAR}` filled from `environ`.
 
@@ -103,13 +142,26 @@ def parse_server(name: str, entry: Any, environ: Mapping[str, str]) -> ToolServe
     that had one.
     """
     _build_server(name, entry)
-    for variable in _ENV_REFERENCE.findall(json.dumps(entry)):
-        if not environ.get(variable):
-            raise _MissingVariable(variable)
+    _require_variables(entry, environ)
     return _build_server(name, _fill(entry, environ))
 
 
-def _build_server(name: str, entry: Any) -> ToolServerConfig:
+def parse_in_process_server(name: str, entry: Any, environ: Mapping[str, str]) -> InProcessServerConfig | None:
+    """
+    One in-process server's entry, validated, or None when it is switched off.
+
+    Validated even when switched off, for the same reason a remote entry is
+    validated before its variables: a mistake should fail where it is made, not
+    on the day somebody switches the server on.
+    """
+    _build_in_process_server(name, entry)
+    if not entry["enabled"]:
+        return None
+    _require_variables(entry, environ)
+    return _build_in_process_server(name, _fill(entry, environ))
+
+
+def _build_server(name: str, entry: Any) -> RemoteServerConfig:
     where = f"server '{name}'"
     if not _SERVER_NAME.match(name):
         raise ToolServerConfigError(f"{where}: a name is lowercase letters, digits and underscores")
@@ -122,21 +174,61 @@ def _build_server(name: str, entry: Any) -> ToolServerConfig:
     if not isinstance(entry.get("url"), str):
         raise ToolServerConfigError(f"{where}: 'url' is required")
 
+    headers = _require_mapping(entry.get("headers", {}), f"{where} headers")
+    return RemoteServerConfig(
+        name=name,
+        url=entry["url"],
+        headers={key: _require_str(value, f"{where} header {key}") for key, value in headers.items()},
+        policy=_parse_policy(entry.get("policy", {}), where),
+        progress_code=_progress_code(entry, where),
+        instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
+    )
+
+
+def _build_in_process_server(name: str, entry: Any) -> InProcessServerConfig:
+    where = f"in-process server '{name}'"
+    kind = IN_PROCESS_SERVERS.get(name)
+    if kind is None:
+        raise ToolServerConfigError(
+            f"{where}: not one this application has; the in-process servers are "
+            f"{', '.join(sorted(IN_PROCESS_SERVERS))}"
+        )
+    entry = _require_mapping(entry, where)
+    _reject_unknown_keys(entry, _IN_PROCESS_KEYS, where)
+    if not isinstance(entry.get("enabled"), bool):
+        raise ToolServerConfigError(f"{where}: 'enabled' is required, true or false")
+
+    options = _require_mapping(entry.get("options", {}), f"{where} options")
+    if set(options) != kind.options:
+        raise ToolServerConfigError(f"{where}: 'options' must be exactly {', '.join(sorted(kind.options))}")
+    return InProcessServerConfig(
+        name=name,
+        options={key: _require_str(value, f"{where} option {key}") for key, value in options.items()},
+        progress_code=_progress_code(entry, where),
+        instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
+    )
+
+
+def _progress_code(entry: Mapping[str, Any], where: str) -> str:
     progress_code = entry.get("progress_code", DEFAULT_PROGRESS_CODE)
     if progress_code not in PROGRESS_CODES:
         raise ToolServerConfigError(
             f"{where}: 'progress_code' must be one the frontend has words for: "
             f"{', '.join(sorted(PROGRESS_CODES))}"
         )
+    return str(progress_code)
 
-    headers = _require_mapping(entry.get("headers", {}), f"{where} headers")
-    return ToolServerConfig(
-        name=name,
-        url=entry["url"],
-        headers={key: _require_str(value, f"{where} header {key}") for key, value in headers.items()},
-        policy=_parse_policy(entry.get("policy", {}), where),
-        progress_code=progress_code,
-        instructions=_require_str(entry.get("instructions", ""), f"{where} instructions"),
+
+def _require_variables(entry: Any, environ: Mapping[str, str]) -> None:
+    for variable in _ENV_REFERENCE.findall(json.dumps(entry)):
+        if not environ.get(variable):
+            raise _MissingVariable(variable)
+
+
+def _log_skipped(name: str, missing: "_MissingVariable") -> None:
+    logger.warning(
+        "Tool server skipped: a variable it needs is not set",
+        extra={"server": name, "variable": missing.variable},
     )
 
 

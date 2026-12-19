@@ -193,9 +193,11 @@ endpoints answer 404 and the chat goes back to asking for a link.
 
 ## GitHub in the chat
 
-Off until you give it a token and an owner. The chat can then read your public repositories
-— files, commits, code search — to show the code behind something the CV says.
-It connects to GitHub's hosted MCP server, so nothing new runs on the host.
+Off until you give it a token and an owner. The chat can then read your public
+repositories — files, commits, code search — to show the code behind something
+the CV says, and answer with statistics about them: repositories, language
+shares, a year's contributions. Reading goes through GitHub's hosted MCP server;
+the statistics are counted inside the backend. Nothing new runs on the host.
 
 1. Create a **fine-grained** personal access token at
    github.com → Settings → Developer settings: resource owner yourself,
@@ -210,11 +212,13 @@ It connects to GitHub's hosted MCP server, so nothing new runs on the host.
    search. Nothing in the repository names one, so a fork reads its own
    owner's code and never the author's.
 3. `docker compose -f docker-compose.prod.yaml up -d backend`. The log says
-   `Tool server connected` with the github tools listed; without the token or
-   the owner it says `Tool server skipped`.
+   `Tool server connected` twice, for `github_stats` and `github`, with their
+   tools listed; without the token or the owner both say `Tool server skipped`.
 
 What it may read is in `backend/tool-servers.json`: which tools, and how long a
-result may be. Any string there may say `${VAR}` and is filled from the
+result may be. The statistics are under `in_process.github_stats`; set its
+`enabled` to `false` to keep reading code but drop the statistics. Both share
+the one token. Any string there may say `${VAR}` and is filled from the
 environment, which is how the owner gets in. `TOOL_SERVERS_PATH` points at a
 different file. The file is part
 of the image, so changing it takes a rebuild — which a deploy does anyway.
