@@ -7,6 +7,18 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.17.4] - 2026-12-19
+
+### Security
+
+- **urllib3, dnspython, Mako, semver and minimatch** past their advisories:
+  four high, five medium. All arrive indirectly — urllib3 through the
+  FastAPI CLI's Sentry SDK, dnspython through email validation, Mako
+  through Alembic, the other two through ESLint's tooling — and none looks
+  reachable from a request: the backend's own HTTP calls go through httpx,
+  and Mako's traversal needs Windows. Bumped in the lock files only; no
+  declared requirement moved.
+
 ## [0.17.3] - 2026-12-19
 
 ### Security
