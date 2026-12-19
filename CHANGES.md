@@ -7,6 +7,34 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.17.2] - 2026-12-19
+
+### Changed
+
+- **How to use the CV's tools travels with them.** Search before answering,
+  open a record only when it looks relevant, search more broadly before
+  saying the CV is silent, and use the `contact` tag for contact details:
+  this is now the CV server's instructions, sent with its tools. It was in the
+  system prompt, by tool name, and the prompt is not in the repository, so a
+  rename meant editing the server's copy by hand and nothing noticed if that
+  was missed. The system prompt should name no tools; the one on the server
+  is replaced with this release.
+- **Startup warns when the system prompt names a tool no server offers.** It
+  logs any snake_case word in the prompt that is not an offered tool. A
+  warning, not a failed start: the prompt is prose, and a word that only
+  looks like a tool name must not take the chat down. A server still being
+  retried is let through, because its tools are not known yet.
+
+### Fixed
+
+- **The eval scorer reads a caveat as a caveat.** "His role does not include
+  designing the cluster" scored as a denial; "does not include" now counts
+  only when the CV or the search lacks something. "Does not have Terraform
+  experience mentioned in his CV" scored as claiming the skill, and is now a
+  denial. Rescoring all 725 stored replies changed three verdicts, all three
+  of them wrong before. With the prompt free of tool names, the chat scores
+  78 of 78 over three runs, against 76 for 0.17.0.
+
 ## [0.17.1] - 2026-12-19
 
 ### Fixed
