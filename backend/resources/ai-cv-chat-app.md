@@ -4,6 +4,26 @@ type: project
 tags: [python, fastapi, typescript, nextjs, react, postgresql, sqlalchemy, alembic, docker, full-stack, full-stack-developer, backend, frontend, rest-api, jwt, openai, tailwind, tool-calling, mcp, model-context-protocol, llm, cag, cache-augmented-generation, rag, retrieval-augmented-generation, prompt-caching, long-context, software-engineer, security, authentication, sse, server-sent-events, streaming, async, concurrency, bash, shell-scripting, caching, idempotency, software-architecture, api-contracts, web-components, privacy, testing, evals, mypy, ci-cd, github-actions, transactions]
 dates: "2026-"
 summary: "This chat application itself — a full-stack AI-powered CV assistant (FastAPI/PostgreSQL backend, Next.js/TypeScript frontend, Dockerized) that lets hiring managers query Michael's CV through an LLM that holds the whole CV in context (cache-augmented generation, with retrieval as a switchable alternative) instead of a static resume. BUILT BY MICHAEL: his own project, not a third-party product - the tool the hirer is using is itself one of his work samples. LIVE: deployed and serving this conversation."
+media:
+  - id: workchat-phone
+    file: workchat-phone.webp
+    title: On a phone
+    description: A question answered with code from GitHub, in a frame of its own
+    question: How does the chat show code from GitHub?
+    alt: "The chat on a phone: a question about rejecting .. in a path, the Python lines that do it from GitHub, and a link to the file"
+  - id: workchat-architecture
+    file: workchat-architecture.webp
+    title: How it fits together
+    description: The chat, the backend, and what the backend talks to
+    question: What does the backend talk to, and why?
+    alt: "The chat calls the FastAPI backend, which reads the CV records and calls the language model, GitHub and PostgreSQL"
+  - id: workchat-demo
+    file: workchat-demo.mp4
+    poster: workchat-demo.webp
+    seconds: 25
+    title: Short demo
+    description: From typing a question to reading the answer, without sound
+    question: What happens between asking a question and the answer?
 ---
 
 ## Technologies
@@ -14,7 +34,7 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
 ## What it does
 - The chat interface a hiring manager is using right now: questions are answered by an LLM agent that has every one of these CV records in its prompt from the start, rather than a static PDF resume — or, in its retrieval mode, searches them with tools (search_entry_index, read_entry_full). It can also read Michael's public GitHub repositories, to show the code and commit history behind something the CV describes, and answer with statistics about his public GitHub activity: languages, repositories and contributions.
 - Backend: FastAPI serving a streaming chat endpoint, async PostgreSQL access via SQLAlchemy, Alembic-managed schema migrations, and per-hirer JWT access tokens scoped by expiry and query count.
-- Frontend: Next.js/TypeScript chat UI with streamed responses, styled in plain CSS. Code and tables in a reply get a view of their own, with syntax colouring, copy and line wrapping, the same on a phone and in the embedded element. It began on Tailwind CSS and moved off it in October 2026, to keep button and effect work in readable stylesheets.
+- Frontend: Next.js/TypeScript chat UI with streamed responses, styled in plain CSS. Code and tables in a reply get a view of their own, with syntax colouring, copy and line wrapping, the same on a phone and in the embedded element. Where a CV record has pictures or short videos, the chat can show them in its answer, and each opens full screen. It began on Tailwind CSS and moved off it in October 2026, to keep button and effect work in readable stylesheets.
 - Guest trial: a visitor without a link can be offered a few questions, earned with an invisible proof-of-work in the browser and limited to one trial per IP address per day. Addresses are never stored, only a keyed hash that is deleted when its day ends.
 - Infrastructure: containerized with Docker Compose; Caddy handles TLS and reverse proxying in production.
 

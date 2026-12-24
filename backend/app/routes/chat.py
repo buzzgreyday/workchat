@@ -22,6 +22,7 @@ from app.repositories.base import RefreshSessionRepository, TokenRepository, Tra
 from app.services import chat as chat_service
 from app.services.auth import Authenticator, bearer_scheme, get_authenticator
 from app.services.knowledge import CVKnowledge
+from app.services.media import MediaLibrary, media_section
 from app.services.tools import ToolResultsBudget
 from app.services.chat import (
     ModelCalled,
@@ -56,13 +57,16 @@ def get_model_tools(request: Request) -> ModelTools:
 
 def get_cv_section(request: Request) -> str:
     """
-    What the knowledge mode the lifespan loaded adds to the system prompt.
+    What the lifespan loaded that the system prompt carries about the CV.
 
-    Only the string goes on: the turn is told what to say, not which mode said
-    it. Empty under retrieval, the whole CV under full context.
+    Only the string goes on: the turn is told what to say, not what said it.
+    The knowledge mode's part is empty under retrieval and the whole CV under
+    full context; the media's is empty when there is none to show.
     """
     knowledge: CVKnowledge = request.app.state.cv_knowledge
-    return knowledge.system_prompt_section()
+    media: MediaLibrary = request.app.state.media
+    sections = (knowledge.system_prompt_section(), media_section(media.items))
+    return "\n\n".join(filter(None, sections))
 
 
 def wire(event: TurnEvent) -> dict[str, Any] | None:

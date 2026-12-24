@@ -1,0 +1,175 @@
+"""
+The pictures and videos a record can show: which entries count, what the model
+is told of them, and that nothing else in the resources can be fetched.
+"""
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from httpx import ASGITransport
+from pydantic import ValidationError
+
+from app.factory import create_app
+from app.routes.chat import get_cv_section
+from app.services.indexing import scan
+from app.services.media import MediaLibrary, load_media, media_section
+from app.services.media.entries import MediaEntry
+from app.services.media.library import _raw_entries
+
+# The CV itself. The suite's own `RESOURCES_DIR` is a fixture (conftest.py).
+REAL_RESOURCES = Path(__file__).parent.parent / "resources"
+
+IMAGE = {"id": "phone", "file": "phone.webp", "title": "On a phone", "description": "A question answered."}
+VIDEO = {"id": "demo", "file": "demo.mp4", "poster": "phone.webp", "title": "Demo", "description": "In use.", "seconds": 24}
+
+RECORD = """---
+title: The chat
+type: project
+media:
+  - {id: phone, file: phone.webp, title: On a phone, description: A question answered., question: How does it show code?}
+  - {id: demo, file: demo.mp4, poster: phone.webp, title: Demo, description: In use., seconds: 24}
+  - {id: gone, file: gone.webp, title: Gone, description: No such file.}
+  - {id: phone, file: demo.mp4, poster: phone.webp, title: Again, description: An id used twice.}
+  - {id: typo, file: phone.webp, title: Typo, description: A field nobody reads., postr: x.webp}
+---
+Body.
+"""
+
+
+@pytest.fixture
+def resources(tmp_path):
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "phone.webp").write_bytes(b"a picture")
+    (tmp_path / "media" / "demo.mp4").write_bytes(b"0123456789")
+    (tmp_path / "media" / "unlisted.webp").write_bytes(b"not mentioned")
+    (tmp_path / "contact.md").write_text("PRIVATE")
+    (tmp_path / "chat.md").write_text(RECORD)
+    return tmp_path
+
+
+@pytest.fixture
+def library(resources) -> MediaLibrary:
+    return load_media(resources)
+
+
+@pytest.fixture
+async def browser(library):
+    """A client of an app holding this library, and no session: none is needed."""
+    app = create_app()
+    app.state.media = library
+    async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        yield client
+
+
+# --- entries ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["../contact.md", "../phone.webp", "a/b.webp", "/etc/x.png", ".hidden.png", "x.svg", "x.html", "x"])
+def test_a_file_is_a_bare_name_of_a_kind_browsers_show(name):
+    with pytest.raises(ValidationError):
+        MediaEntry.model_validate(IMAGE | {"file": name})
+
+
+def test_a_question_fits_on_the_viewer_button():
+    assert MediaEntry.model_validate(IMAGE | {"question": "How does it show code?"}).question
+    with pytest.raises(ValidationError, match="question"):
+        MediaEntry.model_validate(IMAGE | {"question": "Why " * 21})
+
+
+def test_a_video_needs_a_poster():
+    without = {key: value for key, value in VIDEO.items() if key != "poster"}
+    with pytest.raises(ValidationError, match="poster"):
+        MediaEntry.model_validate(without)
+
+
+# --- the library --------------------------------------------------------------
+
+
+def test_a_wrong_entry_is_left_out_and_the_rest_kept(library):
+    assert [item.id for item in library.items] == ["phone", "demo"]
+
+
+def test_an_item_carries_its_record_and_falls_back_to_its_description(library):
+    phone, demo = library.items
+    assert (phone.kind, phone.record, phone.alt) == ("image", "The chat", "A question answered.")
+    assert demo.kind == "video"
+    assert demo.poster_url == phone.url
+
+
+def test_a_question_is_offered_only_where_one_was_written(library):
+    phone, demo = library.items
+    assert (phone.question, demo.question) == ("How does it show code?", None)
+
+
+def test_replacing_a_file_changes_its_address(resources, library):
+    (resources / "media" / "phone.webp").write_bytes(b"a newer picture")
+    assert load_media(resources).items[0].url != library.items[0].url
+
+
+def test_media_that_is_not_a_list_costs_only_that_record(resources):
+    (resources / "another.md").write_text("---\ntitle: Another\nmedia: phone.webp\n---\n")
+    assert [item.id for item in load_media(resources).items] == ["phone", "demo"]
+
+
+def test_every_entry_in_this_repository_loads():
+    """The server would leave a wrong one out and go on. Here it is a mistake."""
+    written = list(_raw_entries(REAL_RESOURCES))
+    assert len(load_media(REAL_RESOURCES).items) == len(written)
+
+
+def test_the_media_folder_holds_no_records(resources):
+    records, _bodies = scan(resources)
+    assert [record["file"] for record in records if "media" in record["file"]] == []
+
+
+# --- the prompt ---------------------------------------------------------------
+
+
+def test_the_model_is_told_the_ids_and_never_an_address(library):
+    section = media_section(library.items)
+    assert '- demo (video, from "The chat"): Demo. In use.' in section
+    assert "/media/" not in section
+
+
+def test_nothing_to_show_says_nothing():
+    assert media_section([]) == ""
+
+
+def test_the_prompt_carries_the_cv_and_then_the_media(library):
+    knowledge = SimpleNamespace(system_prompt_section=str)
+    state = SimpleNamespace(cv_knowledge=knowledge, media=library)
+    request = SimpleNamespace(app=SimpleNamespace(state=state))
+
+    assert get_cv_section(request) == media_section(library.items)
+
+    knowledge.system_prompt_section = "THE CV".strip
+    assert get_cv_section(request) == f"THE CV\n\n{media_section(library.items)}"
+
+
+# --- over HTTP ----------------------------------------------------------------
+
+
+async def test_the_list_is_open_and_its_addresses_work(browser):
+    items = (await browser.get("/media")).json()
+    assert [item["id"] for item in items] == ["phone", "demo"]
+
+    response = await browser.get(items[0]["url"])
+    assert response.content == b"a picture"
+    assert response.headers["content-type"] == "image/webp"
+    assert "immutable" in response.headers["cache-control"]
+
+
+async def test_part_of_a_video_can_be_asked_for(browser):
+    """Safari asks for bytes 0-1 first, and gives up on a server that sends it all."""
+    response = await browser.get("/media/demo.mp4", headers={"Range": "bytes=0-1"})
+    assert response.status_code == 206
+    assert response.content == b"01"
+    assert response.headers["content-range"] == "bytes 0-1/10"
+
+
+@pytest.mark.parametrize("name", ["unlisted.webp", "../contact.md", "..%2Fcontact.md", "%2e%2e%2fcontact.md", "contact.md"])
+async def test_nothing_else_is_served(browser, name):
+    response = await browser.get(f"/media/{name}")
+    assert response.status_code == 404
+    assert b"PRIVATE" not in response.content
