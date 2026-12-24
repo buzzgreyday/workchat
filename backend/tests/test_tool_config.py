@@ -393,4 +393,8 @@ async def test_a_result_note_that_is_not_text_stops_startup(tmp_path):
 async def test_the_committed_file_asks_for_code_to_be_quoted():
     loaded = await load_tool_servers(COMMITTED, {"GITHUB_MCP_TOKEN": "t", "GITHUB_OWNER": "octo-owner"})
     (github,) = loaded.remote
-    assert "fenced code block" in github.result_notes["get_file_contents"]
+    note = github.result_notes["get_file_contents"]
+    assert "fenced code block" in note
+    # The path after the language is what the chat's code view shows above
+    # the code (frontend/src/components/chat/Markdown.tsx reads it).
+    assert "```python backend/app/main.py" in note
