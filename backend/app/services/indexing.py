@@ -1,9 +1,10 @@
 """
 Where the CV corpus comes from.
 
-Reading the markdown is separate from ranking it: `search.py` is about which
-record answers a question, and this is about what the records are. The skills
-CLI needs the second without the first.
+Reading the markdown is separate from using it. Both ways the chat knows the
+CV start here — `knowledge/rag` ranks the records against a question,
+`knowledge/cag` hands the model all of them — and so does the skills CLI,
+which needs neither.
 
 There is no build step and no artifact. The whole corpus is twenty files and
 about 46 KB of markdown with no embeddings and no API calls behind it, so
@@ -32,15 +33,18 @@ def scan(resources_dir: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
     `RESOURCES_DIR` is what decides — which is what lets a test point one
     consumer at a fixture corpus without moving the module underneath it.
 
-    The bodies are the **whole file**, lowercased, frontmatter included. That is
-    not incidental: the summaries, tags and skill_notes are part of what search
-    matches on, and iedi.md's scope notes for helm and rancher exist nowhere
-    else. Warming these from `post.content` would quietly change what the corpus
-    matches and invalidate every ranking measurement taken against it.
+    The bodies are the **whole file**, frontmatter included, exactly as written.
+    Whole, because the summaries, tags and skill_notes are part of what search
+    matches on and what a model reads, and iedi.md's scope notes for helm and
+    rancher exist nowhere else: warming these from `post.content` would quietly
+    change what the corpus matches and invalidate every ranking measurement
+    taken against it. As written, because lowercasing is matching's business:
+    it was done here while search was the only reader, and the full-context
+    mode would then have shown the model a CV with every name in lower case.
 
     A file that will not parse is skipped rather than fatal. One record with a
     stray colon in its frontmatter should not cost the other nineteen — but the
-    name goes in the log, and `CVSearch.load` refuses to start on an empty
+    name goes in the log, and both knowledge modes refuse to start on an empty
     corpus, so a directory that fails wholesale is still loud.
 
     Order is `rglob`'s and deliberately not sorted: ranking ties break on record
@@ -82,6 +86,6 @@ def scan(resources_dir: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
             continue
 
         records.append(record.model_dump())
-        bodies[rel_path] = text.lower()
+        bodies[rel_path] = text
 
     return records, bodies

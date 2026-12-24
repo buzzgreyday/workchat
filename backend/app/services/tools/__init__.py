@@ -1,12 +1,14 @@
 """
 The tools a model may call, and where they come from.
 
-Every tool is reached over MCP, including the CV's own. A new capability is a
-new server rather than another branch in an `if name == ...` chain, which is
-what adding one used to mean. The CV server runs in this process over the
-SDK's in-memory transport: the index it reads is built at startup and lives
-here, and putting it behind a network hop or in its own container would add a
-moving part for no gain. Optional servers are declared in
+Every tool is reached over MCP, including the CV's own when the retrieval mode
+offers one. A new capability is a new server rather than another branch in an
+`if name == ...` chain, which is what adding one used to mean. The CV server
+belongs to `services/knowledge/rag`, which builds it and hands it to
+`open_tool_router` like any server built in code; this package does not know
+the CV exists. It runs in this process over the SDK's in-memory transport: the
+index it reads is built at startup and lives here, and putting it behind a
+network hop or in its own container would add a moving part for no gain. Optional servers are declared in
 `backend/tool-servers.json`, with their secrets in the environment: in-process
 ones (GitHub statistics) switched on or off by `enabled`, and remote ones
 (GitHub's own server) by whether their variables are set.
@@ -16,15 +18,15 @@ chat/model_tools.py   ModelTools      OpenAI-shaped: schemas, JSON arguments
   └─ provider.py      ToolProvider    the only contract the chat depends on
        └─ router.py   ToolRouter      public names, routing, policy per server
             └─ connection.py          one MCP session per server
-                 ├─ cv_entries.py     in-process, always
+                 ├─ knowledge/rag     in-process, while CV_KNOWLEDGE=rag
                  ├─ github_stats.py   in-process, optional (in_process.py)
                  └─ a remote server   streamable HTTP
 ```
 
 Nothing above `provider.py` imports `mcp`, and nothing here imports `openai`.
 
-**A dead remote server is left out; a dead CV server stops startup.** The CV is
-what the chat is for. GitHub is something it can also do, and an outage there
+**A dead remote server is left out; a dead required server stops startup.**
+The CV's is required: the CV is what the chat is for. GitHub is something it can also do, and an outage there
 should cost a hirer a capability rather than the conversation.
 
 **Limits are enforced here as well as by the token.** A remote server's token

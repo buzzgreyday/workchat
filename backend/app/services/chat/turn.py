@@ -156,9 +156,8 @@ class _Round:
         response = await client.chat.completions.create(
             **model.call_options(),
             messages=messages,
-            tools=tools.schemas(),
+            **_tool_options(tools.schemas(), options),
             stream=True,
-            **options,
         )
         async for chunk in response:
             choice = chunk.choices[0]
@@ -169,6 +168,19 @@ class _Round:
                 yield TokenProduced(text=choice.delta.content)
             _accumulate_tool_calls(choice.delta.tool_calls, self.pending)
         yield RoundFinished(finish_reason=self.finish_reason)
+
+
+def _tool_options(schemas: list[Any], options: dict[str, Any]) -> dict[str, Any]:
+    """
+    The tools and tool options a call sends — none at all when there are no tools.
+
+    The full-context mode can run with no tool server, and OpenAI refuses an
+    empty `tools` list outright, as it does `tool_choice` without tools. Left
+    out, the call is a plain completion, which is what a turn without tools is.
+    """
+    if not schemas:
+        return {key: value for key, value in options.items() if key != "tool_choice"}
+    return {"tools": schemas, **options}
 
 
 def _accumulate_tool_calls(

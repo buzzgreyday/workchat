@@ -62,6 +62,7 @@ async def answer(
     client: AsyncOpenAI,
     tools: ModelTools,
     settings: Settings,
+    cv_section: str = "",
     tool_results_budget: ToolResultsBudget = ToolResultsBudget(),
     transcripts: TranscriptRepository | None = None,
     endpoint: str = "/chat/stream",
@@ -77,6 +78,10 @@ async def answer(
 
     `settings` is read here and handed down as the values each stage needs, so
     nothing below this function reaches for configuration of its own.
+
+    `cv_section` is what the knowledge mode adds to the system prompt — the
+    whole CV under full context, nothing under retrieval. A string, so the turn
+    never learns which mode is running.
     """
     yield TurnStarted()
 
@@ -115,7 +120,7 @@ async def answer(
         run_turn(
             client=client,
             tools=tools,
-            messages=build_messages(request.message, history, settings.system_prompt),
+            messages=build_messages(request.message, history, settings.system_prompt, cv_section),
             usage=Usage(
                 used=token.used_queries,
                 remaining=token.remaining_queries,

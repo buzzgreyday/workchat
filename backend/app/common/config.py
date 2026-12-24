@@ -81,10 +81,24 @@ REFRESH_COOKIE_PATH = "/"
 # harder needs the Responses API (/v1/responses), a migration of its own.
 PRODUCTION_MODEL = "gpt-4.1-mini"
 DEV_MODEL = "gpt-6-luna"
+# The model when CV_KNOWLEDGE=cag puts the whole CV in every prompt, in dev and
+# production alike. That mode is a long prompt on every call, and it needs a
+# model with the context to hold it and an input price that makes it
+# affordable — the cached prefix is billed at a fraction, but the first call of
+# each cache lifetime pays in full. Retrieval sends a short prompt and keeps
+# the defaults above.
+CAG_MODEL = "gpt-6-luna"
 DEFAULT_REASONING_EFFORT: dict[str, str | None] = {
     PRODUCTION_MODEL: None,
     DEV_MODEL: "none",
+    CAG_MODEL: "none",
 }
+# What CV_KNOWLEDGE may say: how the model knows the CV (services/knowledge).
+# "rag" searches it with tools; "cag" has all of it in the system prompt.
+# Listed here rather than read from the knowledge package, because this module
+# imports nothing from services; a test keeps the two in step.
+CV_KNOWLEDGE_MODES = ("rag", "cag")
+DEFAULT_CV_KNOWLEDGE = "rag"
 # What OPENAI_REASONING_EFFORT may say: the levels the OpenAI SDK accepts.
 REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 # Browsers refuse a credentialed request whose Access-Control-Allow-Origin is
@@ -116,6 +130,10 @@ class Settings:
 
     # --- modes ---
     dev_mode: bool
+    # How the model knows the CV: one of CV_KNOWLEDGE_MODES. Retrieval by
+    # default; "cag" puts every record in the system prompt instead, and moves
+    # the default model to CAG_MODEL.
+    cv_knowledge: str
     # Chat content lives in Postgres, which has a retention policy and a redaction
     # path. Logs have neither — they are an unencrypted Docker ring buffer — so
     # message text stays out of them unless this is deliberately switched on for
@@ -267,8 +285,9 @@ class Settings:
         postgres_db = require_env("POSTGRES_DB")
 
         trial_enabled = env_bool("TRIAL_ENABLED", default=False)
+        cv_knowledge = _cv_knowledge()
         named_model = os.environ.get("OPENAI_MODEL")
-        model = named_model or (DEV_MODEL if dev_mode else PRODUCTION_MODEL)
+        model = named_model or _default_model(cv_knowledge, dev_mode)
 
         allowed_hosts = (
             ["*"] if dev_mode
@@ -283,6 +302,7 @@ class Settings:
                 os.environ.get("TOOL_SERVERS_PATH") or (BACKEND_DIR / "tool-servers.json")
             ),
             dev_mode=dev_mode,
+            cv_knowledge=cv_knowledge,
             log_chat_content=env_bool("LOG_CHAT_CONTENT", default=False),
             sql_echo=env_bool("SQL_ECHO", default=False),
             chat_retention_days=int(os.environ.get("CHAT_RETENTION_DAYS") or 30),
@@ -332,6 +352,33 @@ class Settings:
         if not prompt.strip():
             raise ValueError(f"system prompt at {path} is empty")
         return prompt
+
+
+def _cv_knowledge() -> str:
+    """
+    The knowledge mode from CV_KNOWLEDGE, retrieval when unset.
+
+    Checked here for the same reason as the reasoning effort: a misspelt mode
+    should stop the process at start, not leave it serving a mode nobody chose.
+    """
+    raw = (os.environ.get("CV_KNOWLEDGE") or DEFAULT_CV_KNOWLEDGE).strip().lower()
+    if raw not in CV_KNOWLEDGE_MODES:
+        raise ValueError(f"CV_KNOWLEDGE must be one of {', '.join(CV_KNOWLEDGE_MODES)}; got {raw!r}")
+    return raw
+
+
+def _default_model(cv_knowledge: str, dev_mode: bool) -> str:
+    """
+    The model when OPENAI_MODEL names none.
+
+    The full-context mode decides first, because it is the one with a
+    requirement: a prompt carrying the whole CV, which the cheap long-context
+    model is for. Otherwise the cheap model in dev and the measured one in
+    production, as before the mode existed.
+    """
+    if cv_knowledge == "cag":
+        return CAG_MODEL
+    return DEV_MODEL if dev_mode else PRODUCTION_MODEL
 
 
 def _reasoning_effort(model: str, named: bool) -> str | None:

@@ -7,6 +7,9 @@ rather than answering from its summary, and the evals measure them. They live
 here, beside the tools they describe, and the search service stays arguable
 about on its own terms.
 
+Part of the retrieval mode (`knowledge/rag`): the full-context mode has no
+tools for the CV at all, so these exist only while retrieval is switched on.
+
 A low-level `Server` rather than the decorator-driven one, so each input schema
 is written out exactly — the `tag` enum is the corpus's tags, known only once
 the index has loaded.
@@ -18,7 +21,7 @@ from typing import Any
 import mcp_types
 from mcp.server import Server, ServerRequestContext
 
-from app.services.search import CVSearch, SearchHit
+from app.services.knowledge.rag.search import CVSearch, SearchHit
 from app.services.tools.provider import KNOWLEDGE_LOOKUP
 
 SERVER_NAME = "cv_entries"

@@ -7,12 +7,12 @@ summary: "This chat application itself — a full-stack AI-powered CV assistant 
 ---
 
 ## Technologies
-Backend: Python, FastAPI, SQLAlchemy (async), Alembic migrations, PostgreSQL, JWT-based access tokens, OpenAI tool-calling, tools served over MCP (Model Context Protocol).
+Backend: Python, FastAPI, SQLAlchemy (async), Alembic migrations, PostgreSQL, JWT-based access tokens, OpenAI tool-calling, tools served over MCP (Model Context Protocol), retrieval-augmented or cache-augmented generation over the CV, switched in configuration.
 Frontend: Next.js, React, TypeScript, plain CSS (built with Tailwind CSS until October 2026).
 Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
 
 ## What it does
-- The chat interface a hiring manager is using right now: questions are answered by an LLM agent that calls retrieval tools (search_entry_index, read_entry_full) over these CV records, rather than a static PDF resume. It can also read Michael's public GitHub repositories, to show the code and commit history behind something the CV describes, and answer with statistics about his public GitHub activity: languages, repositories and contributions.
+- The chat interface a hiring manager is using right now: questions are answered by an LLM agent that calls retrieval tools (search_entry_index, read_entry_full) over these CV records, rather than a static PDF resume — or, in its full-context mode, has every record in its prompt from the start. It can also read Michael's public GitHub repositories, to show the code and commit history behind something the CV describes, and answer with statistics about his public GitHub activity: languages, repositories and contributions.
 - Backend: FastAPI serving a streaming chat endpoint, async PostgreSQL access via SQLAlchemy, Alembic-managed schema migrations, and per-hirer JWT access tokens scoped by expiry and query count.
 - Frontend: Next.js/TypeScript chat UI with streamed responses, styled in plain CSS. It began on Tailwind CSS and moved off it in October 2026, to keep button and effect work in readable stylesheets.
 - Guest trial: a visitor without a link can be offered a few questions, earned with an invisible proof-of-work in the browser and limited to one trial per IP address per day. Addresses are never stored, only a keyed hash that is deleted when its day ends.
@@ -46,6 +46,15 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
   interface, not on MCP or the servers behind it, and tool calls in one round
   run concurrently. Which servers run, and every limit on them, is
   configuration rather than code: one file, checked when the server starts.
+- **Two ways to know the CV.** By default the model searches the CV with
+  tools and reads the records it opens (retrieval-augmented generation). One
+  setting switches it to full context instead (cache-augmented generation):
+  every record goes into the system prompt, built once at startup in a fixed
+  order so the provider's prompt cache keeps it, and runs on gpt-6-luna, a
+  cheap long-context model. Retrieval can miss when the model searches for one
+  word and the CV uses another; full context has no search to miss. Each mode
+  is its own package behind one small interface, and the rest of the chat
+  never learns which one is running.
 - **Bounded cost.** Tool output is resent to the model on every later call, so
   it has a budget: past it, the oldest results are swapped for a one-line note
   and fetched again only if needed. The budget is set per kind of visitor —

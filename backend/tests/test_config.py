@@ -131,3 +131,41 @@ def test_a_retired_setting_stops_startup_and_says_where_it_went(name):
     with pytest.raises(ValueError, match="tool-servers.json"):
         with _env(**{name: "10000"}):
             pass
+
+
+# --- the knowledge mode -----------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", [{"DEV_MODE": "1"}, PRODUCTION], ids=["dev", "production"])
+def test_knowledge_defaults_to_retrieval(mode):
+    with _env(**mode, CV_KNOWLEDGE=None) as settings:
+        assert settings.cv_knowledge == "rag"
+
+
+@pytest.mark.parametrize("mode", [{"DEV_MODE": "1"}, PRODUCTION], ids=["dev", "production"])
+def test_full_context_defaults_to_the_long_context_model(mode):
+    """
+    CAG puts the whole CV in every prompt, so it runs on gpt-6-luna in
+    production as well as dev — where retrieval would have given mini.
+    """
+    with _env(**mode, CV_KNOWLEDGE="cag", OPENAI_MODEL=None, OPENAI_REASONING_EFFORT=None) as settings:
+        assert settings.cv_knowledge == "cag"
+        assert settings.openai_model == "gpt-6-luna"
+        assert settings.openai_reasoning_effort == "none"
+
+
+def test_retrieval_keeps_its_own_model_defaults():
+    """Only full context moves the default; retrieval in production is still mini."""
+    with _env(**PRODUCTION, CV_KNOWLEDGE="rag", OPENAI_MODEL=None, OPENAI_REASONING_EFFORT=None) as settings:
+        assert settings.openai_model == "gpt-4.1-mini"
+
+
+def test_an_explicit_model_wins_over_full_context():
+    with _env(CV_KNOWLEDGE="cag", OPENAI_MODEL="gpt-6.1-sol", OPENAI_REASONING_EFFORT=None) as settings:
+        assert settings.openai_model == "gpt-6.1-sol"
+
+
+def test_an_unknown_knowledge_mode_stops_startup():
+    with pytest.raises(ValueError, match="CV_KNOWLEDGE must be one of rag, cag"):
+        with _env(CV_KNOWLEDGE="graph"):
+            pass

@@ -24,7 +24,7 @@ from app.routes.chat import router as chat_router
 from app.routes.health import router as health_router
 from app.routes.session import router as session_router
 from app.services.chat import ModelTools
-from app.services.search import get_search
+from app.services.knowledge import build_knowledge
 from app.services.tools import ToolRouter, load_tool_servers, open_tool_router, unknown_tool_mentions
 
 
@@ -39,11 +39,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # to answer from nothing. Raising here makes uvicorn exit rather than serve,
     # which is what turns a broken resources mount into a failed deploy instead
     # of a live site that denies everything it is asked.
-    await get_search().load()
-    # After the index, which the CV's tools are built from. An optional server
-    # that does not answer is left out; the CV's own failing stops startup.
+    knowledge = build_knowledge(settings.cv_knowledge, settings.resources_dir)
+    await knowledge.load()
+    logger.info("Knowing the CV by mode", extra={"mode": knowledge.mode, "model": settings.openai_model})
+    app.state.cv_knowledge = knowledge
+    # After the corpus, which the CV's tools, when the mode has any, are built
+    # from. An optional server that does not answer is left out; a required
+    # one failing stops startup.
     optional = await load_tool_servers(settings.tool_servers_path, os.environ)
-    tool_router = await open_tool_router(get_search(), optional)
+    tool_router = await open_tool_router(knowledge.tool_servers(), optional)
     app.state.model_tools = ModelTools(tool_router)
     app.state.tool_results_budget = optional.budget
     warn_on_unknown_tools(settings.system_prompt, tool_router)

@@ -1,35 +1,20 @@
 """
 The tool servers this application runs with, put together.
 
-The one place that knows which servers exist: the CV, always, and whatever the
-tool-server file switches on — in-process servers from the registry in
-`in_process.py`, remote ones by URL. The router does not know the CV is
-special, and the CV server does not know it is being routed.
+The one place that knows which servers exist: those the caller built — the
+CV's, when the knowledge mode has any (`services/knowledge`) — and whatever the
+tool-server file switches on: in-process servers from the registry in
+`in_process.py`, remote ones by URL. Nothing here knows what the CV is: the
+retrieval mode hands its server in like any other, and the full-context mode
+hands in none.
 """
 
-from app.services.search import CVSearch
-from app.services.tools import cv_entries
+from collections.abc import Sequence
+
 from app.services.tools.config import InProcessServerConfig, RemoteServerConfig, ToolServersConfig
 from app.services.tools.connection import InProcessConnection, StreamableHttpConnection
 from app.services.tools.in_process import IN_PROCESS_SERVERS
-from app.services.tools.policy import ToolPolicy
 from app.services.tools.router import ToolRouter, ToolServer
-
-
-def cv_tool_server(search: CVSearch) -> ToolServer:
-    """
-    The CV's tools, required and unprefixed, with how to use them.
-
-    Required, because a chat that cannot read the CV has nothing to say.
-    Unprefixed, because they are the chat's own and the names the evals use.
-    """
-    return ToolServer(
-        connection=InProcessConnection(cv_entries.CVEntriesServer(search).server),
-        policy=ToolPolicy(),
-        progress_code=cv_entries.PROGRESS_CODE,
-        instructions=cv_entries.INSTRUCTIONS,
-        required=True,
-    )
 
 
 def in_process_tool_server(config: InProcessServerConfig) -> ToolServer:
@@ -58,14 +43,22 @@ def remote_tool_server(config: RemoteServerConfig) -> ToolServer:
     )
 
 
-async def open_tool_router(search: CVSearch, servers: ToolServersConfig = ToolServersConfig()) -> ToolRouter:
-    """A started router over the CV and every optional server switched on; the CV alone by default."""
+async def open_tool_router(
+    servers: Sequence[ToolServer], configured: ToolServersConfig = ToolServersConfig()
+) -> ToolRouter:
+    """
+    A started router over `servers`, then every optional server switched on.
+
+    `servers` first, so their tools lead the list the model sees. It may be
+    empty — the full-context mode has no tools of its own — and a router with
+    nothing in it is a chat whose model is offered no tools.
+    """
     router = ToolRouter()
     await router.start(
         [
-            cv_tool_server(search),
-            *(in_process_tool_server(config) for config in servers.in_process),
-            *(remote_tool_server(config) for config in servers.remote),
+            *servers,
+            *(in_process_tool_server(config) for config in configured.in_process),
+            *(remote_tool_server(config) for config in configured.remote),
         ]
     )
     return router
