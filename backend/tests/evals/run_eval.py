@@ -312,7 +312,7 @@ def rescore_saved() -> int:
             question = spec.get(result["id"], result)
             verdict, why = score(question, result["reply"], on)
             if verdict != "ok":
-                why = f"{why} [{attribute(result['trace'])}]"
+                why = f"{why} [{attribute(result['trace'], run.get('knowledge', 'rag'))}]"
             result["verdict"], result["why"] = verdict, why
             tally[verdict] = tally.get(verdict, 0) + 1
         run["tally"] = tally
@@ -414,7 +414,7 @@ def main() -> int:
     if failures:
         paths: dict[str, int] = {}
         for r in failures:
-            key = attribute(r["trace"])
+            key = attribute(r["trace"], knowledge)
             paths[key] = paths.get(key, 0) + 1
         print("failure paths: " + "  ".join(f"{k} ({n})" for k, n in sorted(paths.items())))
 
