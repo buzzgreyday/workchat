@@ -7,6 +7,41 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.20.0] - 2026-12-24
+
+### Added
+
+- **A reply can show the CV's pictures and short videos.** The model names
+  them by id in a fence and never writes an address, so it cannot send a
+  visitor to a file nobody put here. Each opens full screen, swiped or
+  stepped with the arrows. The viewer offers the question written with the
+  picture, word for word, and puts it in the composer unsent: a question the
+  model made up could be about something the picture is not of, and a
+  generic "Tell me more" was tried and dropped.
+- **Media on one topic can be a collection**, shown as one row, a stack of
+  stills with a count, which opens on all of them. Without one, a CV with
+  twenty pictures would have the model pick three almost at random.
+- **The chat's own record shows Workchat in use**: a phone, a laptop, a
+  collection, the viewer and a short demo. They show a made-up owner and
+  scripted replies, on a page set up as mringdal.com sets up the element, in
+  a light palette. Captures of the live chat showed the real owner's code and
+  figures, which go stale and do not belong in a screenshot.
+- `--chat-viewer-bg`, for what is behind a picture opened full screen. It
+  defaults to `--chat-fade`, which is solid.
+
+### Fixed
+
+- **The viewer is solid on mringdal.com.** It was painted `--chat-bg`, which
+  the site makes transparent, so the conversation showed through the picture;
+  the play mark and the length pill had the same fault.
+
+### Security
+
+- **A record's media are in a file beside it**, `<record>.media.yaml`, not in
+  its frontmatter, which is CV text: the model would have read the made-up
+  owner's work as the real one's. A media file is served only if, resolved,
+  it is still in the media folder, so a symlink cannot lead out of it.
+
 ## [0.19.1] - 2026-12-24
 
 ### Fixed
