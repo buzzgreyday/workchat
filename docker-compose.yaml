@@ -27,7 +27,10 @@ services:
       # backend` pins an eval arm without editing anything, and an unset one
       # leaves whatever backend/.env says intact. Writing `${OPENAI_MODEL:-}`
       # instead would inject an empty string and silently override the env file.
+      # CV_KNOWLEDGE likewise: `CV_KNOWLEDGE=rag docker compose up -d backend`
+      # runs the retrieval arm against the full-context default.
       - OPENAI_MODEL
+      - CV_KNOWLEDGE
     # Dev only. entrypoint.sh runs `alembic upgrade head` and then execs "$@",
     # so this replaces its default uvicorn invocation. --reload-dir keeps the
     # watcher off the whole bind mount, which would otherwise include

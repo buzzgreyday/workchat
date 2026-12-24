@@ -156,11 +156,18 @@ class _Round:
         response = await client.chat.completions.create(
             **model.call_options(),
             messages=messages,
-            tools=tools.schemas(),
+            **_tool_options(tools.schemas(), options),
             stream=True,
-            **options,
+            # Asked for so every call's cost is in the log: the knowledge modes
+            # trade a long cached prompt against tool rounds, and that trade
+            # cannot be judged without counting both.
+            stream_options={"include_usage": True},
         )
         async for chunk in response:
+            if not chunk.choices:
+                # The usage chunk, last in the stream, carries no choices.
+                _log_usage(model, chunk.usage)
+                continue
             choice = chunk.choices[0]
             if choice.finish_reason:
                 self.finish_reason = choice.finish_reason
@@ -169,6 +176,42 @@ class _Round:
                 yield TokenProduced(text=choice.delta.content)
             _accumulate_tool_calls(choice.delta.tool_calls, self.pending)
         yield RoundFinished(finish_reason=self.finish_reason)
+
+
+def _log_usage(model: ChatModel, usage: Any) -> None:
+    """
+    One model call's tokens, as a log line: prompt, the part of it the
+    provider's cache served, and the reply.
+
+    A log line rather than a column: it is for measuring, by request id, and
+    a figure in the database would be one more thing the retention policy has
+    to cover for no reader.
+    """
+    if usage is None:
+        return
+    details = getattr(usage, "prompt_tokens_details", None)
+    logger.info(
+        "Model call usage",
+        extra={
+            "model": model.name,
+            "prompt_tokens": usage.prompt_tokens,
+            "cached_tokens": getattr(details, "cached_tokens", None) or 0,
+            "completion_tokens": usage.completion_tokens,
+        },
+    )
+
+
+def _tool_options(schemas: list[Any], options: dict[str, Any]) -> dict[str, Any]:
+    """
+    The tools and tool options a call sends — none at all when there are no tools.
+
+    The full-context mode can run with no tool server, and OpenAI refuses an
+    empty `tools` list outright, as it does `tool_choice` without tools. Left
+    out, the call is a plain completion, which is what a turn without tools is.
+    """
+    if not schemas:
+        return {key: value for key, value in options.items() if key != "tool_choice"}
+    return {"tools": schemas, **options}
 
 
 def _accumulate_tool_calls(

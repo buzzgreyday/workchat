@@ -84,8 +84,10 @@ summary: Technical skills derived from experience and projects, plus spoken lang
 - **C#** — .NET API
 - **c++** — Custom iPodLinux Bootloader
   - Scope: I haven't used C++ since c. 2005; thus, I don't remember any C++.
+- **cache-augmented-generation** — AI CV Chat Application
 - **caching** — AI CV Chat Application
 - **caddy** — Personal Website (mringdal.com)
+- **cag** — AI CV Chat Application
 - **concurrency** — AI CV Chat Application
 - **constellation-network** — Blockchain Wallet Modification
 - **crypto** — Blockchain Wallet Modification
@@ -103,6 +105,7 @@ summary: Technical skills derived from experience and projects, plus spoken lang
 - **linux** — Custom iPodLinux Bootloader
 - **llm** — AI CV Chat Application
 - **loki** — Tracing and Distributed Logging
+- **long-context** — AI CV Chat Application
 - **mcp** — AI CV Chat Application
 - **mdx** — Personal Website (mringdal.com)
 - **model-context-protocol** — AI CV Chat Application
@@ -115,6 +118,9 @@ summary: Technical skills derived from experience and projects, plus spoken lang
 - **playwright** — Personal Website (mringdal.com)
 - **postgresql** — AI CV Chat Application
 - **privacy** — AI CV Chat Application
+- **prompt-caching** — AI CV Chat Application
+- **rag** — AI CV Chat Application
+- **retrieval-augmented-generation** — AI CV Chat Application
 - **security** — AI CV Chat Application
 - **self-taught** — Custom iPodLinux Bootloader
 - **server-sent-events** — AI CV Chat Application

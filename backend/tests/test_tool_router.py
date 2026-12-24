@@ -18,7 +18,7 @@ from mcp import Client
 from mcp.server import Server, ServerRequestContext
 from mcp.shared.exceptions import MCPError
 
-from app.services.tools.assembly import cv_tool_server
+from app.services.knowledge.rag import cv_tool_server
 from app.services.tools.connection import (
     ConnectionSettings,
     InProcessConnection,
@@ -28,7 +28,7 @@ from app.services.tools.connection import (
 )
 from app.services.tools.policy import ToolPolicy
 from app.services.tools.router import ToolNameConflict, ToolRouter, ToolServer
-from app.services.search import CVSearch
+from app.services.knowledge.rag import CVSearch
 
 
 class EchoServer:

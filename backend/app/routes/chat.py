@@ -21,6 +21,7 @@ from app.repositories import (
 from app.repositories.base import RefreshSessionRepository, TokenRepository, TranscriptRepository
 from app.services import chat as chat_service
 from app.services.auth import Authenticator, bearer_scheme, get_authenticator
+from app.services.knowledge import CVKnowledge
 from app.services.tools import ToolResultsBudget
 from app.services.chat import (
     ModelCalled,
@@ -51,6 +52,17 @@ def get_model_tools(request: Request) -> ModelTools:
     """
     tools: ModelTools = request.app.state.model_tools
     return tools
+
+
+def get_cv_section(request: Request) -> str:
+    """
+    What the knowledge mode the lifespan loaded adds to the system prompt.
+
+    Only the string goes on: the turn is told what to say, not which mode said
+    it. Empty under retrieval, the whole CV under full context.
+    """
+    knowledge: CVKnowledge = request.app.state.cv_knowledge
+    return knowledge.system_prompt_section()
 
 
 def wire(event: TurnEvent) -> dict[str, Any] | None:
@@ -116,6 +128,7 @@ async def chat_stream(
     authenticator: Authenticator = Depends(get_authenticator),
     client: AsyncOpenAI = Depends(get_openai_client),
     tools: ModelTools = Depends(get_model_tools),
+    cv_section: str = Depends(get_cv_section),
     tool_results_budget: ToolResultsBudget = Depends(get_tool_results_budget),
     transcripts: TranscriptRepository = Depends(get_transcript_repository),
     settings: Settings = Depends(get_settings),
@@ -164,6 +177,7 @@ async def chat_stream(
         client=client,
         tools=tools,
         settings=settings,
+        cv_section=cv_section,
         tool_results_budget=tool_results_budget,
         transcripts=transcripts,
         endpoint="/chat/stream",

@@ -19,16 +19,20 @@ from tests.conftest import stream_of
 
 USAGE = Usage(used=1, remaining=4, max=5)
 MODEL = ChatModel("test-model")
+SEARCH_SCHEMA = {"type": "function", "function": {"name": "search_entry_index", "parameters": {"type": "object"}}}
 
 
 class FakeTools:
     """Enough of ModelTools to run the loop, with no OpenAI, no server and no disk."""
 
-    def __init__(self) -> None:
+    def __init__(self, schemas: list | None = None) -> None:
         self.calls: list[tuple[str, str]] = []
+        # One tool by default, as a model that asks for tools has been offered:
+        # with none, the call sends no tool options at all.
+        self._schemas = [SEARCH_SCHEMA] if schemas is None else schemas
 
     def schemas(self):
-        return []
+        return self._schemas
 
     def progress_code(self, name: str) -> str:
         return "knowledge_lookup"
@@ -336,3 +340,53 @@ async def test_results_already_read_in_this_turn_are_fitted_to_the_budget():
     assert model.sent[3][first]["content"].startswith("[An earlier result of")
     assert model.sent[3][second]["content"] == "x" * 1000
     assert model.sent[3][third]["content"] == "x" * 1000
+
+
+async def test_a_turn_with_no_tools_sends_no_tool_options():
+    """
+    The full-context mode can run with no tool server. OpenAI refuses an empty
+    `tools` list, and `tool_choice` without tools, so neither is sent: the call
+    is a plain completion.
+    """
+    client = MagicMock()
+    create = AsyncMock(return_value=stream_of("from the CV in the prompt"))
+    client.chat.completions.create = create
+
+    finished = (await collect(run_turn(client, FakeTools(schemas=[]), [], USAGE, model=MODEL)))[-1]
+
+    assert "tools" not in create.await_args.kwargs
+    assert "tool_choice" not in create.await_args.kwargs
+    assert finished.reply == "from the CV in the prompt"
+
+
+async def test_a_turn_with_tools_offers_them():
+    client = MagicMock()
+    create = AsyncMock(return_value=stream_of("answered"))
+    client.chat.completions.create = create
+
+    await collect(run_turn(client, FakeTools(), [], USAGE, model=MODEL))
+
+    assert create.await_args.kwargs["tools"] == [SEARCH_SCHEMA]
+
+
+async def test_the_usage_chunk_is_logged_and_not_read_as_a_reply(caplog):
+    """With usage asked for, the stream ends on a chunk with no choices. It
+    must not be indexed as a reply, and its counts go to the log."""
+    async def chunks():
+        async for chunk in stream_of("hello"):
+            yield chunk
+        usage = MagicMock(prompt_tokens=1200, completion_tokens=30)
+        usage.prompt_tokens_details = MagicMock(cached_tokens=1024)
+        yield MagicMock(choices=[], usage=usage)
+
+    client = MagicMock()
+    create = AsyncMock(return_value=chunks())
+    client.chat.completions.create = create
+
+    with caplog.at_level("INFO"):
+        finished = (await collect(run_turn(client, FakeTools(), [], USAGE, model=MODEL)))[-1]
+
+    assert finished.reply == "hello"
+    assert create.await_args.kwargs["stream_options"] == {"include_usage": True}
+    [record] = [r for r in caplog.records if r.getMessage() == "Model call usage"]
+    assert (record.prompt_tokens, record.cached_tokens, record.completion_tokens) == (1200, 1024, 30)
