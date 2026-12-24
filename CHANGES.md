@@ -7,6 +7,58 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.18.0] - 2026-12-24
+
+### Changed
+
+- **The chat holds the whole CV in context, on gpt-6-luna.** Every record goes
+  into the system prompt, built once at startup and in file-name order so the
+  provider's prompt cache keeps it; the date, which changes daily, comes
+  after it. There is no CV search to miss, and no CV tools; GitHub's are still
+  offered. This is the default in production as well as dev, which moves a
+  hirer off gpt-4.1-mini. Measured over the 26 eval questions, three runs
+  each: no real mistake, against mini's tenure question wrong every run;
+  1.1 s to answer against 4.9 s; $0.18 per thousand questions against $2.19.
+  Retrieval on the same model was as accurate, so the accuracy is the
+  model's, and the speed and cost are the mode's: one call per question
+  rather than three, with fourteen thousand tokens served from cache at a
+  tenth of the price. The figures, and what would change it back, are in
+  `docs/architecture.md`.
+- The chat's self-description, `ai-cv-chat-app.md`, says how it knows the CV,
+  and its tags name both modes; `skills.md` is regenerated.
+- **`OPENAI_MODEL` and `OPENAI_REASONING_EFFORT` are best left unset** in
+  `backend/.env`. A model left pinned from before keeps it on the new mode;
+  an empty effort sends none, which gpt-6-luna takes as `medium` and refuses
+  alongside the GitHub tools. The server's has neither.
+- A system prompt that says the model's tools search the CV is no longer
+  true by default, and neither mode needs it to: the steering rides on the
+  tools under retrieval and in the CV section under full context. The one on
+  the server already says neither.
+
+### Added
+
+- **`CV_KNOWLEDGE`**: `cag`, the default, or `rag` for retrieval, which is
+  0.17's behaviour on 0.17's model defaults. Each mode is a package under
+  `app/services/knowledge/` behind one small contract — tool servers for the
+  router, a section for the prompt — and nothing else learns which is
+  running. A misspelt mode stops the backend at start.
+- **Every model call logs its tokens**: prompt, cached and completion, as
+  "Model call usage". There was no way to say what a question cost; the
+  knowledge modes trade a long cached prompt against tool rounds, and that
+  could not be judged without counting both.
+- The eval report records the knowledge mode beside the model, and a failure
+  under full context is put down to the model rather than to a search step
+  that did not run.
+
+### Fixed
+
+- A CV file whose frontmatter will not parse still reaches the model under
+  full context, whole. It loses its record, as before, so retrieval cannot
+  find it; without this, a stray colon in `contact.md` left the model told
+  to quote a record it had never been given.
+- A turn with no tools at all sends neither `tools` nor `tool_choice`, both
+  of which OpenAI refuses empty.
+
 ## [0.17.4] - 2026-12-19
 
 ### Security
