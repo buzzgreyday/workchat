@@ -109,6 +109,21 @@ public repository.
 | Avatars | None. The bubbles' sides say who is speaking. |
 | Motion | Named `--motion-*` durations, each project its own. Anything that moves holds still under `prefers-reduced-motion: reduce` |
 
+### Code and tables in a reply
+
+One frame holds whatever a reply shows rather than says: code and tables now,
+other data from a tool later. A new kind is a component that puts its content
+in `components/view/ViewFrame.tsx`; the frame knows nothing about what it holds.
+
+| | |
+| --- | --- |
+| The frame | The page's navy, sunk into the reply, with a hairline and the base radius. In a reply with no bubble the hairline alone marks it. |
+| Its bar | The file, or the language when the fence names no file. The folders are sage and give way first; the file's name is cream. Wrap and copy sit at the end in sage: tools, so never coral. |
+| Long lines | Scroll sideways inside the frame, on a phone too, since wrapped Python loses the shape that says what it does. Wrapping is a button. |
+| Long code | Over 28 lines, 18 and a half show and a button gives the rest. Not a box that scrolls up and down: inside a conversation that does the same, it catches the finger. |
+| Colours | Five: cream, sage for comments, the accent for keywords, and the accent's hue turned to a green for strings and a violet for values. A host's own accent turns the same way. |
+| Size | 0.8 of the message, never under 13px. |
+
 Layout on chat.mringdal.com: a full-width top bar, the content edge to edge
 with a centred reading column, and a slim footer with the profile links — all
 the one navy, with no lines between them, as mringdal.com draws its own page.

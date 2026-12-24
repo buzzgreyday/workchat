@@ -1,6 +1,7 @@
 @import "./styles/reset.css";
 @import "./styles/page.css";
 @import "./styles/chat.css";
+@import "./styles/view.css";
 
 /* ==========================================================================
    The scheme.
@@ -47,6 +48,17 @@
   --chat-bot-bubble-border: var(--chat-border);
   /* Links in a reply. */
   --chat-link: var(--chat-accent);
+
+  /* Code and tables in a reply (styles/view.css), sunk into the page's colour.
+     The code's colours follow the link's, so a host that restyles the chat
+     gets code to match without naming one. The two hues are turned from it in
+     the @supports rule below; without it, they are the plain text. */
+  --chat-code-bg: var(--chat-bg);
+  --chat-code-text: var(--chat-text);
+  --chat-code-comment: var(--chat-text-muted);
+  --chat-code-keyword: var(--chat-link);
+  --chat-code-string: var(--chat-text);
+  --chat-code-value: var(--chat-text);
 
   /* The dots while a reply is being written. */
   --chat-typing: var(--chat-text-muted);
@@ -164,6 +176,12 @@
       oklch(from var(--button-color) calc(l - 0.14) c h / 0.6);
     --button-shadow-pressed: inset 0 1px 3px
       oklch(from var(--button-color) calc(l - 0.24) c h);
+
+    /* The link's colour, turned a quarter round either way: for a blue, a
+       green and a violet. At least a little saturated, or a greyish
+       link would give two greys nobody could tell apart. */
+    --chat-code-string: oklch(from var(--chat-link) max(l, 0.72) max(c, 0.07) calc(h - 80));
+    --chat-code-value: oklch(from var(--chat-link) max(l, 0.72) max(c, 0.07) calc(h + 90));
   }
 }
 

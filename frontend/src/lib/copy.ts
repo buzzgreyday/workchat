@@ -42,6 +42,17 @@ export const RETRIES_SPENT_MESSAGE =
   "I've tried that one as many times as I can, and it's still not working. " +
   "Give it a little while before asking again.";
 
+/** The buttons on code in a reply, and what the copy button says it did. */
+export const CODE_COPY = "Copy code";
+export const CODE_COPIED = "Copied";
+export const CODE_COPY_FAILED = "Couldn't copy — select the code instead";
+export const CODE_WRAP = "Wrap long lines";
+export const SHOW_FEWER_LINES = "Show fewer lines";
+
+export function showAllLines(count: number): string {
+  return `Show all ${count} lines`;
+}
+
 /**
  * What a reply is waiting on, in place of the typing dots. The keys are the
  * codes the server sends (`types/sse.ts`), and "sending", which is this page's

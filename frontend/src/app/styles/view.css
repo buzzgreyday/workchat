@@ -1,0 +1,217 @@
+/* What a reply shows rather than says (components/view): code, tables, and
+   any later kind of data from a tool. One frame for all of them, and like the
+   rest of the chat it asks the chat's container for its size, never the window,
+   so it is the same in a host's narrow dialog as on a phone. */
+@layer components {
+  /* A bubble holding one takes all the width there is, so the frame does not
+     grow line by line as code arrives, and a phone gives it every pixel. */
+  .message-bot .message-bubble:has(.view) {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .view {
+    /* How many lines show of code that is folded. Half a line over, so the
+       cut runs through one and is seen to be a cut. */
+    --view-lines: 18.5;
+
+    overflow: hidden;
+    border: 1px solid var(--chat-border);
+    border-radius: var(--radius);
+    background: var(--chat-code-bg);
+    color: var(--chat-code-text);
+  }
+
+  .view-bar {
+    display: flex;
+    align-items: center;
+    min-height: 2.25rem;
+    padding-inline-start: 0.875rem;
+    border-bottom: 1px solid var(--chat-border);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .view-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .view-path {
+    display: flex;
+  }
+
+  .view-folders {
+    flex: 0 9999 auto;
+    overflow: hidden;
+    color: var(--chat-code-comment);
+    text-overflow: ellipsis;
+  }
+
+  /* Gives way too, but only once the folders are gone. */
+  .view-file {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Quiet: coral means "press this", and these are not what the page is for. */
+  .view-action {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    color: var(--chat-code-comment);
+    cursor: pointer;
+    transition: var(--motion-colors);
+  }
+
+  .view-action[aria-pressed="true"] {
+    color: var(--chat-code-keyword);
+  }
+
+  .view-more {
+    display: block;
+    width: 100%;
+    min-height: 2.25rem;
+    border-top: 1px solid var(--chat-border);
+    color: var(--chat-link);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .view-action:hover,
+    .view-more:hover {
+      background: color-mix(in oklab, var(--chat-code-text) 8%, transparent);
+      color: var(--chat-code-text);
+    }
+  }
+
+  /* Under a finger, a tap target. The bar grows with its buttons. */
+  @media (pointer: coarse) {
+    .view-action,
+    .view-more {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+  }
+
+  .view-action:focus-visible,
+  .view-more:focus-visible,
+  .view-body:focus-visible {
+    outline: 2px solid var(--chat-link);
+    outline-offset: -2px;
+  }
+
+  /* `overscroll-behavior-x`, so a swipe that reaches the end of a line does not
+     go on to be the browser's swipe back, which would leave the chat. */
+  .view-body {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--chat-scrollbar) transparent;
+  }
+
+  /* Smaller than the text, as monospace reads larger; and never under 13px. */
+  .view-code {
+    width: max-content;
+    min-width: 100%;
+    padding: 0.75rem 0.875rem;
+    font-family: var(--chat-font-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: max(0.8125rem, 0.8em);
+    font-weight: 400;
+    line-height: 1.55;
+    overflow-wrap: normal;
+    white-space: pre;
+    tab-size: 4;
+  }
+
+  .view-code code {
+    font: inherit;
+  }
+
+  .view-code[data-wrapped] {
+    width: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  /* Cut rather than given a scrollbar of its own: a box that scrolls up and
+     down inside a conversation that does catches the finger on a phone. */
+  .view-code[data-folded] {
+    max-height: calc(var(--view-lines) * 1lh + 0.75rem);
+    overflow: hidden;
+  }
+
+  /* As wide as its text wants, up to a cell's limit: it scrolls, so there is no
+     need to squeeze a column to a word a line. */
+  .view-table {
+    width: max-content;
+    min-width: 100%;
+    font-size: 0.9375em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: normal;
+  }
+
+  .view-table :is(th, td) {
+    max-width: 16rem;
+    padding: 0.5rem 0.875rem;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .view-table :is(th, td)[style*="right"] {
+    white-space: nowrap;
+  }
+
+  .view-table th {
+    color: var(--chat-code-comment);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .view-table tbody tr {
+    border-top: 1px solid var(--chat-border);
+  }
+
+  /* A name in the middle of a sentence. */
+  .chat-message :not(pre) > code {
+    padding: 0.1em 0.35em;
+    border-radius: 0.3em;
+    background: color-mix(in oklab, currentColor 10%, transparent);
+    font-family: var(--chat-font-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 0.875em;
+  }
+
+  /* The highlighter's names (highlight.js), onto five colours. Few on purpose:
+     enough to see the shape of the code, not a colour per kind of word. */
+  .view-code :is(.hljs-comment, .hljs-quote, .hljs-meta) {
+    color: var(--chat-code-comment);
+  }
+
+  .view-code :is(.hljs-keyword, .hljs-selector-tag, .hljs-name, .hljs-tag, .hljs-built_in, .hljs-type) {
+    color: var(--chat-code-keyword);
+  }
+
+  .view-code :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-symbol) {
+    color: var(--chat-code-string);
+  }
+
+  .view-code :is(.hljs-number, .hljs-literal, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-deletion) {
+    color: var(--chat-code-value);
+  }
+
+  .view-code .hljs-title {
+    font-weight: 600;
+  }
+
+  /* An expression inside a string is code again. */
+  .view-code .hljs-subst {
+    color: var(--chat-code-text);
+  }
+}

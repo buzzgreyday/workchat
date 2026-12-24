@@ -17,7 +17,10 @@
     "build:standalone": "npm run build && mkdir -p .next/standalone/public .next/standalone/.next/static && cp -r public/. .next/standalone/public/ && cp -r .next/static/. .next/standalone/.next/static/"
   },
   "dependencies": {
+    "hast-util-to-jsx-runtime": "^2.3.7",
+    "highlight.js": "~11.11.2",
     "jwt-decode": "^4.0.0",
+    "lowlight": "^3.3.0",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "react": "19.3.1",
