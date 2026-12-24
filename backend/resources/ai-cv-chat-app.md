@@ -7,7 +7,7 @@ summary: "This chat application itself — a full-stack AI-powered CV assistant 
 media:
   - collection: workchat-in-use
     title: Workchat in use
-    description: On a phone and on a laptop, a collection of pictures, and a short demo, all AI-generated examples on a made-up portfolio, the chat set up as on the website but in a light palette
+    description: On a phone and on a laptop, a collection of pictures, and a short demo, all examples on a made-up portfolio, the chat set up as on the website but in a light palette
     question: How does the chat fit both a phone and a laptop?
     items:
       - id: workchat-phone
@@ -15,31 +15,31 @@ media:
         title: On a phone
         description: A question answered with code, in a frame of its own
         question: How does the chat show code from GitHub?
-        alt: "An AI-generated example of the chat on a phone, on a made-up portfolio for a Juniper Moss: Python from a fictional repository that drops a buoy reading too warm to be the sea"
+        alt: "The chat on a phone, on a made-up portfolio for a Juniper Moss: Python from a fictional repository that drops a buoy reading too warm to be the sea"
       - id: workchat-laptop
         file: workchat-laptop.webp
         title: On a laptop
         description: Figures answered as a table, in the chat's corner window
         question: Where do the chat's GitHub figures come from?
-        alt: "An AI-generated example of the chat as a corner window on a made-up portfolio: a fictional engineer's top five languages, answered with a ranked table of made-up shares"
+        alt: "The chat as a corner window on a made-up portfolio: a fictional engineer's top five languages, answered with a ranked table of made-up shares"
       - id: workchat-collection
         file: workchat-collection.webp
         title: A collection in a reply
         description: Pictures on one topic, shown as one row that opens on all of them
         question: How does the chat show several pictures on one topic?
-        alt: "An AI-generated example of a reply on a phone: three made-up pictures of a buoy network, stacked as one row with the count 3 pictures"
+        alt: "A reply on a phone: three made-up pictures of a buoy network, stacked as one row with the count 3 pictures"
       - id: workchat-viewer
         file: workchat-viewer.webp
         title: Full screen
         description: A collection opened, with the question written for that picture
         question: Where do the questions under a picture come from?
-        alt: "An AI-generated example of the full-screen viewer: the second of three made-up pictures, a week of water temperature, with a question to ask under it"
+        alt: "The full-screen viewer: the second of three made-up pictures, a week of water temperature, with a question to ask under it"
       - id: workchat-demo
         file: workchat-demo.mp4
         poster: workchat-demo.webp
         seconds: 13
         title: Short demo
-        description: From typing a question to reading the answer, an AI-generated example on the made-up portfolio, without sound
+        description: From typing a question to reading the answer, an example on the made-up portfolio, without sound
         question: What happens between asking a question and the answer?
   - id: workchat-architecture
     file: workchat-architecture.webp

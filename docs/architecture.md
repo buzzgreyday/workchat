@@ -396,9 +396,10 @@ the element (`header="none"`, `frame="page"`, `scrollbar="none"`, the same
 parts and ring), and fed scripted replies. The palette is the light one from
 professionalprofiler, a fork of this chat, and the page around it is plain and
 flat, so the pictures look like neither site and nothing on them competes with
-the chat. Each carries a
-band saying it is an AI-generated example, and so do their descriptions, so
-neither a visitor nor the model takes them for the owner's. Captures of the
+the chat. Their descriptions say the portfolio is made up, so the model does
+not present it as the owner's. A band across each saying it was AI-generated
+was tried and dropped: the made-up names say it already, and the band drew the
+eye from the chat. Captures of the
 live chat were tried first: they showed the owner's real code and GitHub
 figures, which go stale as the repositories move, and a screenshot is not the
 place to publish them.
