@@ -367,3 +367,26 @@ async def test_a_turn_with_tools_offers_them():
     await collect(run_turn(client, FakeTools(), [], USAGE, model=MODEL))
 
     assert create.await_args.kwargs["tools"] == [SEARCH_SCHEMA]
+
+
+async def test_the_usage_chunk_is_logged_and_not_read_as_a_reply(caplog):
+    """With usage asked for, the stream ends on a chunk with no choices. It
+    must not be indexed as a reply, and its counts go to the log."""
+    async def chunks():
+        async for chunk in stream_of("hello"):
+            yield chunk
+        usage = MagicMock(prompt_tokens=1200, completion_tokens=30)
+        usage.prompt_tokens_details = MagicMock(cached_tokens=1024)
+        yield MagicMock(choices=[], usage=usage)
+
+    client = MagicMock()
+    create = AsyncMock(return_value=chunks())
+    client.chat.completions.create = create
+
+    with caplog.at_level("INFO"):
+        finished = (await collect(run_turn(client, FakeTools(), [], USAGE, model=MODEL)))[-1]
+
+    assert finished.reply == "hello"
+    assert create.await_args.kwargs["stream_options"] == {"include_usage": True}
+    [record] = [r for r in caplog.records if r.getMessage() == "Model call usage"]
+    assert (record.prompt_tokens, record.cached_tokens, record.completion_tokens) == (1200, 1024, 30)
