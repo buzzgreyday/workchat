@@ -38,6 +38,9 @@
     },
     "httpx": {
       "level": "WARNING"
+    },
+    "httpx2": {
+      "level": "WARNING"
     }
   },
   "root": {
