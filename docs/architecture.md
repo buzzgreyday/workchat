@@ -393,7 +393,10 @@ not get.
 **The chat's own pictures show a made-up owner.** Juniper Moss, the buoys and
 the figures are invented, on a sample portfolio set up as mringdal.com sets up
 the element (`header="none"`, `frame="page"`, `scrollbar="none"`, the same
-parts and ring) in other colours, and fed scripted replies. Each carries a
+parts and ring), and fed scripted replies. The palette is the light one from
+professionalprofiler, a fork of this chat, and the page around it is plain and
+flat, so the pictures look like neither site and nothing on them competes with
+the chat. Each carries a
 band saying it is an AI-generated example, and so do their descriptions, so
 neither a visitor nor the model takes them for the owner's. Captures of the
 live chat were tried first: they showed the owner's real code and GitHub

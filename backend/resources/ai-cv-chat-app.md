@@ -7,7 +7,7 @@ summary: "This chat application itself — a full-stack AI-powered CV assistant 
 media:
   - collection: workchat-in-use
     title: Workchat in use
-    description: On a phone and on a laptop, a collection of pictures, and a short demo, all AI-generated examples on a made-up portfolio in the website's setup with other colours
+    description: On a phone and on a laptop, a collection of pictures, and a short demo, all AI-generated examples on a made-up portfolio, the chat set up as on the website but in a light palette
     question: How does the chat fit both a phone and a laptop?
     items:
       - id: workchat-phone
