@@ -1,8 +1,6 @@
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-
 import { Message } from "@/types/chat";
 
+import Markdown from "./Markdown";
 import Progress from "./Progress";
 
 interface MessageBubbleProps {
@@ -57,25 +55,5 @@ function BubbleContent({ message }: MessageBubbleProps) {
     );
   }
 
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        // An answer citing a repository or a profile should open beside
-        // the chat, not replace it. Navigating away drops the access
-        // token, which is held in memory on purpose.
-        a: ({ children, ...props }) => (
-          <a
-            {...props}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {children}
-          </a>
-        ),
-      }}
-    >
-      {message.content}
-    </ReactMarkdown>
-  );
+  return <Markdown>{message.content}</Markdown>;
 }
