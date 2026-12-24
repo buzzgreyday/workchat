@@ -40,6 +40,24 @@ const HOST_PAGE = `<!doctype html><meta name="viewport" content="width=device-wi
     <workchat-chat claim="a-claim-token" api-url="/api"></workchat-chat>
   </div><script type="module" src="/embed.js"></script>`;
 
+/**
+ * A light page that hands the chat a light palette, as EMBED.md allows. Code
+ * takes its colours from these, so it has to stay readable on white too.
+ */
+const LIGHT_HOST_PAGE = `<!doctype html><meta name="viewport" content="width=device-width">
+  <style>
+    body{margin:0;background:#fff}
+    workchat-chat{--chat-bg:#fff;--chat-panel:#fff;--chat-panel-alt:#f4f4f5;
+      --chat-border:#d4d4d8;--chat-text:#18181b;--chat-text-muted:#52525b;
+      --chat-accent:#1a56db;--chat-on-accent:#fff}
+  </style>
+  <div style="height:600px;max-width:380px">
+    <workchat-chat claim="a-claim-token" api-url="/api"></workchat-chat>
+  </div><script type="module" src="/embed.js"></script>`;
+
+/** WCAG's AA for body text: code is read, not glanced at. */
+const READABLE_CONTRAST = 4.5;
+
 type Open = (page: Page) => Promise<void>;
 
 const SURFACES: Record<string, Open> = {
@@ -89,6 +107,24 @@ for (const [surface, open] of Object.entries(SURFACES)) {
       await ask(page, open, REPLY);
       await expect(page.locator(".view .view-table td").first()).toHaveText("Python");
     });
+  });
+}
+
+/** Where code's colours come from: the chat's own dark palette, and a host's light one. */
+const PALETTES: Record<string, Open> = {
+  "the chat's own palette": openChat,
+  "a light host's palette": openLightHost,
+};
+
+for (const [palette, open] of Object.entries(PALETTES)) {
+  test(`strings and values are readable on ${palette}`, async ({ page }) => {
+    await ask(page, open, "```python\nlimit = 25\nname = \"cv\"\n```");
+
+    const background = await page.locator(".view").first().evaluate(luminanceOf, "backgroundColor" as const);
+    for (const selector of [".hljs-string", ".hljs-number"]) {
+      const text = await page.locator(selector).first().evaluate(luminanceOf, "color" as const);
+      expect(contrast(text, background), selector).toBeGreaterThanOrEqual(READABLE_CONTRAST);
+    }
   });
 }
 
@@ -145,6 +181,16 @@ async function openEmbedded(page: Page) {
   await page.goto("/host-page");
 }
 
+async function openLightHost(page: Page) {
+  await page.route("**/light-host-page", serveLightHostPage);
+  await page.route("**/embed.js", serveEmbed);
+  await page.goto("/light-host-page");
+}
+
+function serveLightHostPage(route: Route) {
+  return route.fulfill({ contentType: "text/html", body: LIGHT_HOST_PAGE });
+}
+
 function serveHostPage(route: Route) {
   return route.fulfill({ contentType: "text/html", body: HOST_PAGE });
 }
@@ -158,6 +204,13 @@ function serveEmbed(route: Route) {
 
 function colourOf(page: Page, selector: string) {
   return page.locator(selector).first().evaluate(textColour);
+}
+
+/** WCAG's contrast ratio between two relative luminances. */
+function contrast(first: number, second: number): number {
+  const [lighter, darker] = first > second ? [first, second] : [second, first];
+
+  return (lighter + 0.05) / (darker + 0.05);
 }
 
 function numberedLines(count: number): string {
@@ -188,6 +241,26 @@ function sidewaysSpill(element: Element) {
 
 function textColour(element: Element) {
   return getComputedStyle(element).color;
+}
+
+/**
+ * A colour of an element, `color` or `backgroundColor`, as WCAG's relative
+ * luminance. Through a canvas, so any colour syntax the browser computes,
+ * oklch included, comes out as sRGB.
+ */
+function luminanceOf(element: Element, property: "color" | "backgroundColor") {
+  const context = document.createElement("canvas").getContext("2d")!;
+  context.fillStyle = getComputedStyle(element)[property];
+  context.fillRect(0, 0, 1, 1);
+  const pixel = context.getImageData(0, 0, 1, 1).data;
+  const weights = [0.2126, 0.7152, 0.0722];
+  let luminance = 0;
+  for (let channel = 0; channel < 3; channel++) {
+    const value = pixel[channel]! / 255;
+    const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    luminance += weights[channel]! * linear;
+  }
+  return luminance;
 }
 
 function heightOf(element: Element) {

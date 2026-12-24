@@ -179,9 +179,11 @@
 
     /* The link's colour, turned a quarter round either way: for a blue, a
        green and a violet. At least a little saturated, or a greyish
-       link would give two greys nobody could tell apart. */
-    --chat-code-string: oklch(from var(--chat-link) max(l, 0.72) max(c, 0.07) calc(h - 80));
-    --chat-code-value: oklch(from var(--chat-link) max(l, 0.72) max(c, 0.07) calc(h + 90));
+       link would give two greys nobody could tell apart. Its lightness is
+       kept, not raised: the host chose it to read on its own background,
+       and a floor that suits a dark one leaves pale text on a white one. */
+    --chat-code-string: oklch(from var(--chat-link) l max(c, 0.07) calc(h - 80));
+    --chat-code-value: oklch(from var(--chat-link) l max(c, 0.07) calc(h + 90));
   }
 }
 

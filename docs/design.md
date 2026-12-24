@@ -121,7 +121,7 @@ in `components/view/ViewFrame.tsx`; the frame knows nothing about what it holds.
 | Its bar | The file, or the language when the fence names no file. The folders are sage and give way first; the file's name is cream. Wrap and copy sit at the end in sage: tools, so never coral. |
 | Long lines | Scroll sideways inside the frame, on a phone too, since wrapped Python loses the shape that says what it does. Wrapping is a button. |
 | Long code | Over 28 lines, 18 and a half show and a button gives the rest. Not a box that scrolls up and down: inside a conversation that does the same, it catches the finger. |
-| Colours | Five: cream, sage for comments, the accent for keywords, and the accent's hue turned to a green for strings and a violet for values. A host's own accent turns the same way. |
+| Colours | Five: cream, sage for comments, the accent for keywords, and the accent's hue turned to a green for strings and a violet for values, at the accent's own lightness, so they read wherever it does. A host's own accent turns the same way, on a light page too. |
 | Size | 0.8 of the message, never under 13px. |
 
 Layout on chat.mringdal.com: a full-width top bar, the content edge to edge
