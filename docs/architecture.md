@@ -341,6 +341,104 @@ have shown the model a CV with every name in lower case; lowercasing is
 matching's business and moved into `CVSearch`. Either mode refuses to start on
 an empty corpus.
 
+### Pictures and videos
+
+A record's media are listed in a file beside it, `ai-cv-chat-app.media.yaml`
+for `ai-cv-chat-app.md`, and the files sit in `backend/resources/media/`:
+
+```yaml
+- id: workchat-demo            # what the model writes; unique across the CV
+  file: workchat-demo.mp4      # avif, gif, jpg, png, webp, mp4 or webm
+  poster: workchat-demo.webp   # required for a video: shown until it plays
+  seconds: 24                  # optional
+  title: Short demo
+  description: From typing a question to reading the answer
+  alt: ...                     # optional; the description stands in
+  question: How does … ?       # optional; offered in the viewer, 80 at most
+```
+
+**Beside the record, not in its frontmatter.** They were in the frontmatter
+first, and every byte of a record is CV text: full context hands the file to
+the model whole, and retrieval matches on it. The media's titles, alt text and
+file names became part of the CV, and the made-up owner in the chat's own
+pictures (below) was being read as the real one. Removing the block as the CV
+is read was the other way, and was passed over: the CV would no longer be the
+file as written, which is what `scan` promises. Only `*.md` is scanned, so a
+`.media.yaml` cannot reach the CV, and the model is told of the media in a
+list of their own. A media file with no record beside it is left out.
+
+**The question is written with the picture**, by whoever chose it, and not
+asked of the model. The model cannot see the picture, so a question it
+suggested could be about something the picture is not of, and asking it for one
+would cost a call on every reply that shows media. Whoever put the picture
+there knows what it is evidence of. An item without one offers no question; a
+generic "Tell me more about …" was tried and dropped, as it handed the model a
+title to guess the subject from.
+
+**Items on one topic can be a collection**, which a reply shows as one row
+however many it holds:
+
+```yaml
+- collection: workchat-in-use  # an id like an item's, from the same pool
+  title: Workchat in use
+  description: On a phone and on a laptop, and a short demo
+  question: How does … ?       # optional; for any item without its own
+  items:                       # two at least; items as above, no collections
+    - id: workchat-phone
+      ...
+```
+
+Without collections the model can show three items, so a CV with twenty would
+have it pick three almost at random, and a visitor would never learn the rest
+were there. A collection is one of the three and opens on all of its items.
+The model is shown each collection with its items under it, so it can still
+show one item alone when that one is the answer. Collections are written
+rather than one per record, since a record can hold two topics and a group
+nobody named has no title or question. A collection with any item wrong is left
+out whole: its count and its title would describe something the visitor does
+not get.
+
+**The chat's own pictures show a made-up owner.** Juniper Moss, the buoys and
+the figures are invented, on a sample portfolio set up as mringdal.com sets up
+the element (`header="none"`, `frame="page"`, `scrollbar="none"`, the same
+parts and ring), and fed scripted replies. The palette is the light one from
+professionalprofiler, a fork of this chat, and the page around it is plain and
+flat, so the pictures look like neither site and nothing on them competes with
+the chat. Their descriptions say the portfolio is made up, so the model does
+not present it as the owner's. A band across each saying it was AI-generated
+was tried and dropped: the made-up names say it already, and the band drew the
+eye from the chat. Captures of the
+live chat were tried first: they showed the owner's real code and GitHub
+figures, which go stale as the repositories move, and a screenshot is not the
+place to publish them.
+
+`services/media` reads them once at startup. The model is given a list of ids,
+titles and descriptions after the CV and before the date, whichever knowledge
+mode is on, and shows some by writing a fence of language `media` with an id a
+line. The browser looks the ids up in `GET /media` and draws them.
+
+**Ids and not addresses**, because the model writes them. An id it made up is
+passed over; an address it made up would be a broken picture, or somebody
+else's. For the same reason an image in a reply's markdown is drawn as a link
+and never loaded: fetching it would tell that site about the visitor.
+
+**Only listed files are served.** `/media/{name}` looks the name up among the
+entries and never joins it onto a path, so `contact.md` and the system prompt,
+one directory up, have no address. SVG is not accepted: opened by itself it can
+run script on the API's origin. There is no token on either route — an `<img>`
+cannot send one, and this repository is public. Do not list anything that is
+not yours to publish, and strip the location from photographs.
+
+An entry that is wrong is logged and left out rather than stopping the server,
+unlike an empty CV; `tests/test_media.py` fails on one, so CI sees it first.
+Addresses carry a hash of the file and are cached for a year. The hash is taken
+at startup, so replacing a file needs a restart; in development, saving any
+record does it.
+
+Files live in git, so keep them small: a picture under 300 KB, a video under
+10 MB, silent, H.264 with `-movflags +faststart` so it starts before it has all
+arrived. Anything longer belongs on a video site, with a link in the record.
+
 ### Configuration
 
 `Settings` is a frozen dataclass built by `get_settings()`, cached for the

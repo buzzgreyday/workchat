@@ -53,6 +53,42 @@ export function showAllLines(count: number): string {
   return `Show all ${count} lines`;
 }
 
+/** Pictures and videos in a reply, and the viewer they open in. */
+export const MEDIA_LABEL = "Pictures and videos";
+export const IMAGE_LABEL = "Picture";
+/** Read before an item's question, which is the button's visible words. */
+export const ASK = "Ask: ";
+export const CLOSE = "Close";
+export const PREVIOUS = "Previous";
+export const NEXT = "Next";
+
+export function videoLabel(seconds: number | null): string {
+  return seconds === null ? "Video" : `Video, ${seconds} seconds`;
+}
+
+/** What a collection holds, as its row says it: "3 pictures · 1 video". */
+export function collectionCount(pictures: number, videos: number): string {
+  const parts = [counted(pictures, "picture"), counted(videos, "video")];
+
+  return parts.filter(Boolean).join(" · ");
+}
+
+function counted(count: number, noun: string): string {
+  if (count === 0) {
+    return "";
+  }
+
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+export function position(place: number, count: number): string {
+  return `${place} of ${count}`;
+}
+
+export function fromRecord(title: string): string {
+  return `From: ${title}`;
+}
+
 /**
  * What a reply is waiting on, in place of the typing dots. The keys are the
  * codes the server sends (`types/sse.ts`), and "sending", which is this page's
