@@ -1,9 +1,10 @@
 """
 Where the CV corpus comes from.
 
-Reading the markdown is separate from ranking it: `search.py` is about which
-record answers a question, and this is about what the records are. The skills
-CLI needs the second without the first.
+Reading the markdown is separate from using it. Both ways the chat knows the
+CV start here — `knowledge/rag` ranks the records against a question,
+`knowledge/cag` hands the model all of them — and so does the skills CLI,
+which needs neither.
 
 There is no build step and no artifact. The whole corpus is twenty files and
 about 46 KB of markdown with no embeddings and no API calls behind it, so
@@ -26,22 +27,34 @@ SYSTEM_PROMPT_NAME = "system-prompt.md"
 
 def scan(resources_dir: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """
-    Every record in the corpus, and the text behind each one.
+    Every record in the corpus, and the text of every file in it.
+
+    The two are not the same set. `bodies` holds every file that could be
+    read; `records` holds those whose frontmatter also parsed, since a record
+    is its title, tags and summary. Retrieval ranks records, so a file without
+    one cannot be found by search — it never could. Full context renders
+    bodies, so the same file still reaches the model whole: a stray colon in
+    `contact.md` would otherwise have left the model told to quote a contact
+    record it did not have.
 
     Takes the directory rather than importing it, so the caller's own
     `RESOURCES_DIR` is what decides — which is what lets a test point one
     consumer at a fixture corpus without moving the module underneath it.
 
-    The bodies are the **whole file**, lowercased, frontmatter included. That is
-    not incidental: the summaries, tags and skill_notes are part of what search
-    matches on, and iedi.md's scope notes for helm and rancher exist nowhere
-    else. Warming these from `post.content` would quietly change what the corpus
-    matches and invalidate every ranking measurement taken against it.
+    The bodies are the **whole file**, frontmatter included, exactly as written.
+    Whole, because the summaries, tags and skill_notes are part of what search
+    matches on and what a model reads, and iedi.md's scope notes for helm and
+    rancher exist nowhere else: warming these from `post.content` would quietly
+    change what the corpus matches and invalidate every ranking measurement
+    taken against it. As written, because lowercasing is matching's business:
+    it was done here while search was the only reader, and the full-context
+    mode would then have shown the model a CV with every name in lower case.
 
-    A file that will not parse is skipped rather than fatal. One record with a
-    stray colon in its frontmatter should not cost the other nineteen — but the
-    name goes in the log, and `CVSearch.load` refuses to start on an empty
-    corpus, so a directory that fails wholesale is still loud.
+    A file that will not parse loses its record rather than stopping startup.
+    One record with a stray colon in its frontmatter should not cost the other
+    nineteen — but the name goes in the log, and both knowledge modes refuse to
+    start with no records, so a directory that fails wholesale is still loud. A
+    file that cannot be read at all is dropped from both, also logged.
 
     Order is `rglob`'s and deliberately not sorted: ranking ties break on record
     order, and the skills aggregation takes the first non-empty note it finds.
@@ -61,6 +74,12 @@ def scan(resources_dir: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
             # the locale, while frontmatter.load() assumes utf-8 — a difference
             # that only shows up on someone else's machine.
             text = md_file.read_text(encoding="utf-8")
+        except Exception:
+            logger.exception("Skipped a CV file that could not be read", extra={"file": rel_path})
+            continue
+        bodies[rel_path] = text
+
+        try:
             post = frontmatter.loads(text)
             # model_validate rather than Record(...): frontmatter's `get` is
             # typed as returning `object`, which cannot be passed to a typed
@@ -78,10 +97,12 @@ def scan(resources_dir: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
                 }
             )
         except Exception:
-            logger.exception("Skipped a CV record that would not parse", extra={"file": rel_path})
+            logger.exception(
+                "A CV file would not parse: it has no record, but its text is kept",
+                extra={"file": rel_path},
+            )
             continue
 
         records.append(record.model_dump())
-        bodies[rel_path] = text.lower()
 
     return records, bodies

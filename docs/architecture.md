@@ -133,7 +133,7 @@ run_turn            the loop
        └─ ToolProvider   the one contract the chat depends on
             └─ ToolRouter     services/tools — public names, routing, a policy per server
                  └─ one MCP session per server
-                      ├─ cv_entries     in this process, always: search_entry_index, read_entry_full
+                      ├─ cv_entries     in this process, under retrieval: search_entry_index, read_entry_full
                       ├─ github_stats   in this process, optional: repositories, languages, contributions
                       └─ github         GitHub's hosted server, read-only, when configured
 ```
@@ -154,7 +154,8 @@ whether it is `enabled`, its options and its progress code. Each server parses
 its own options — the loader checks an entry by asking the server's kind, and
 knows no option names itself; switching one off
 is flipping that boolean, and its entry is still checked while it is off. The
-CV's server is in neither section and in no registry: it is not optional, so
+CV's server is in neither section and in no registry: it belongs to the
+knowledge mode (below), which hands it to `open_tool_router` already built, so
 nothing in the file can name it. Any string may say `${VAR}`, so
 secrets and the owner's account come from the environment and the file names
 nobody. A server needing a variable that is unset is skipped, which is how
@@ -194,7 +195,7 @@ rule as a note on `get_file_contents` took it to 5 of 5. The CV search's own
 How to use the CV's tools — search before answering, open a record only when
 its summary looks relevant, search again more broadly before saying the CV is
 silent, the `contact` tag for contact details — is that server's
-instructions, in `cv_entries.py`. It was in the system prompt, by tool name;
+instructions, in `knowledge/rag/cv_entries.py`. It was in the system prompt, by tool name;
 the prompt is not in the repository, so renaming the tools meant editing the
 server's copy by hand, and nothing noticed if that was missed. The prompt now
 says what the chat is for and names no tools. At startup, any snake_case word
@@ -206,10 +207,10 @@ being retried has its prefix let through: its tools are unknown, not absent.
 The CV server runs in-process over the SDK's in-memory transport. The index is
 built at startup and lives here; a separate container would add a network hop
 and a second thing to start in the right order, for nothing. Searching the CV
-(`app/services/search.py`) still imports no vendor SDK: what the model is shown
-and told about the results — the schemas, the JSON encoding, the prose steering
-it toward reading an entry rather than answering from a summary — is the
-server's, in `app/services/tools/cv_entries.py`.
+(`app/services/knowledge/rag/search.py`) still imports no vendor SDK: what the
+model is shown and told about the results — the schemas, the JSON encoding, the
+prose steering it toward reading an entry rather than answering from a summary
+— is the server's, in `app/services/knowledge/rag/cv_entries.py`.
 
 Servers connect at once, so startup waits for the slowest rather than the sum.
 An optional server that fails to connect or to list its tools is left out,
@@ -219,7 +220,7 @@ its `retry_seconds`, the wait doubling after each failure up to its
 one's interval, and one that is down for good is asked ever more rarely. When
 it answers, its tools join the list, and the schemas the model is sent are rebuilt
 because the router's revision moved. The CV server failing stops startup, as an
-empty corpus does. Each server's patience — handshake timeout, call timeout,
+empty corpus does; under full context there is no CV server to fail. Each server's patience — handshake timeout, call timeout,
 retry interval — is its `connection` block in the file, and the call timeout
 holds in-process as much as over the network. A failure is read as one of
 three kinds. *Unreachable* — a connect timeout — marks the connection broken,
@@ -246,6 +247,99 @@ and holds the corpus in memory. There is no build step and no artifact — twent
 files and ~46 KB of markdown cost milliseconds to read, and an index that only
 exists in the process that serves it cannot go stale against one. A scan that
 finds no records stops the server before it binds a port.
+
+### How the chat knows the CV
+
+Two ways, switched by `CV_KNOWLEDGE`, each a package under
+`app/services/knowledge/`:
+
+```
+knowledge/__init__.py   build_knowledge(mode) — the one place that knows both
+  ├─ contract.py        CVKnowledge: load(), tool_servers(), system_prompt_section()
+  ├─ rag/               retrieval: search tools over the index
+  └─ cag/               full context (default): every record in the system prompt
+```
+
+**Retrieval** (`rag`) is everything above: two tools, a search the model
+drives, and records it opens one at a time. The prompt is short and the model
+reads only what it asked for. Its failure is the search that missed — the
+evals exist because the model asked for one word, the record used another,
+and the hirer was told the CV is silent.
+
+**Full context** (`cag`, cache-augmented generation, the default) gives the
+model every record instead: about 55 KB, some fourteen thousand tokens, in the
+system prompt
+after the prompt itself and before the date. There is no search, so nothing can
+be missed by one, and no CV tools — GitHub's, if configured, are still offered.
+What keeps a long prompt on every call affordable is the provider's prompt
+cache, which keys on an unchanged prefix, so the section is built once at
+startup, in file-name order rather than the filesystem's, and the date that
+changes daily comes after it. It runs on gpt-6-luna (`CAG_MODEL`), in
+production as in dev: long context at nano's price. Retrieval keeps the
+defaults it had — gpt-4.1-mini in production.
+
+A mode contributes to a turn in exactly two places — tool servers for the
+router, a section for the system prompt — and each fills one and leaves the
+other empty. The turn is handed a string and a list of tools and never learns
+which mode made them; the tool router is handed retrieval's server like any
+server built in code and never learns it is the CV. The two packages do not
+import each other. A turn with no tools at all sends no `tools` and no
+`tool_choice`, both of which OpenAI refuses empty. Chosen at startup and not
+per question: one mode per process is one thing an eval measures.
+
+#### Why full context is the default
+
+Measured, not assumed. Each arm answered the 26 eval questions three times
+(24 December 2026); cost is from the token counts each model call logs, at
+gpt-6-luna's $0.10 / $0.01 cached / $0.50 per million tokens and
+gpt-4.1-mini's $0.40 / $0.10 / $1.60.
+
+| arm | scorer | real mistakes | median / p90 | calls per question | per 1 000 questions |
+|---|---|---|---|---|---|
+| retrieval, gpt-4.1-mini (the previous default) | 75/78 | 3 | 4.9 s / 7.1 s | 2.75 | $2.19 |
+| retrieval, gpt-6-luna | 72/78 | 0 | 3.0 s / 4.5 s | 3.23 | $0.52 |
+| full context, gpt-6-luna | 75/78 | 0 | 1.1 s / 1.5 s | 1.00 | $0.18 |
+
+"Real mistakes" is the scorer's failures read by hand. Mini's three are one
+question — "how long has he been at iEDI?" — answered "about 3 months" for
+about fifteen, every run. Every failure in the two gpt-6-luna arms was a
+correct reply the scorer misread: Redis described as "light" where it wants
+"lightly", "the CV doesn't list Go or Rust", which its list of denials does
+not hold. The middle arm is there to separate the two changes: retrieval on
+the same model was as accurate, so the accuracy is gpt-6-luna's — and the
+speed and cost are the mode's.
+
+Full context is the default because it is the fastest and the cheapest, and
+no less accurate. One model call answers a question that retrieval spends two
+or three on, each resending the conversation. Fourteen thousand tokens on
+every call sounds like the expensive choice, and is not: the prefix never
+changes, so after the first call it is served from the cache at a tenth of the
+input price. Retrieval's prompts are cached too, but they are mostly the
+conversation and the tool results it keeps growing. And the failure the evals
+were built to catch, a search that missed, has no way to happen.
+
+What would change it back:
+
+- **A corpus several times larger.** The section is paid for on every call;
+  at a few hundred thousand tokens the cached rate stops being small, and the
+  context window becomes the limit.
+- **Traffic too sparse to keep the cache warm.** The evals ran back to back,
+  so the prefix was cached nearly every call. A visitor arriving after it has
+  expired pays the full prompt once — about $0.0014 on gpt-6-luna, which is
+  still less than a retrieval answer on mini.
+- **A model without cheap cached input.** Full context's cost is mostly the
+  cached rate; at full input price it would cost about three times
+  retrieval on the same model.
+
+Rerun the three arms before deciding any of these; the eval docstring says how.
+
+#### Reading the corpus
+
+Both read the corpus through `scan()`, which now returns the files as written.
+It lowercased them while search was the only reader, and full context would
+have shown the model a CV with every name in lower case; lowercasing is
+matching's business and moved into `CVSearch`. Either mode refuses to start on
+an empty corpus.
 
 ### Configuration
 

@@ -3,7 +3,7 @@
 import logging
 
 from app.factory import warn_on_unknown_tools
-from app.services.search import CVSearch
+from app.services.knowledge.rag import CVSearch, cv_tool_server
 from app.services.tools import open_tool_router, unknown_tool_mentions
 
 
@@ -28,7 +28,7 @@ def test_a_server_still_connecting_is_not_reported():
 
 async def test_startup_warns_about_a_prompt_naming_a_missing_tool(tmp_path, caplog):
     (tmp_path / "bio.md").write_text("---\ntitle: Bio\ntype: bio\ntags: [x]\nsummary: s\n---\nBody.\n")
-    router = await open_tool_router(CVSearch(resources_dir=tmp_path))
+    router = await open_tool_router([cv_tool_server(CVSearch(resources_dir=tmp_path))])
     try:
         with caplog.at_level(logging.WARNING):
             warn_on_unknown_tools("Always search_cv first, then read_entry_full.", router)
@@ -41,7 +41,7 @@ async def test_startup_warns_about_a_prompt_naming_a_missing_tool(tmp_path, capl
 
 async def test_startup_says_nothing_about_a_prompt_naming_no_tools(tmp_path, caplog):
     (tmp_path / "bio.md").write_text("---\ntitle: Bio\ntype: bio\ntags: [x]\nsummary: s\n---\nBody.\n")
-    router = await open_tool_router(CVSearch(resources_dir=tmp_path))
+    router = await open_tool_router([cv_tool_server(CVSearch(resources_dir=tmp_path))])
     try:
         with caplog.at_level(logging.WARNING):
             warn_on_unknown_tools("Search the CV before answering.", router)

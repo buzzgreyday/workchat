@@ -10,7 +10,7 @@ import json
 import pytest
 
 from app.services.chat.model_tools import ModelTools
-from app.services.search import CVSearch
+from app.services.knowledge.rag import CVSearch, cv_tool_server
 from app.services.tools import open_tool_router
 
 
@@ -25,7 +25,7 @@ async def tools(tmp_path):
         "---\ntitle: Bio\ntype: bio\ntags: [philosophy]\nsummary: Background.\n---\n"
         "Background in philosophy.\n"
     )
-    router = await open_tool_router(CVSearch(resources_dir=tmp_path))
+    router = await open_tool_router([cv_tool_server(CVSearch(resources_dir=tmp_path))])
     try:
         yield ModelTools(router)
     finally:

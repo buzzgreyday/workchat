@@ -29,8 +29,22 @@ quietly measure the dev default and label the report accordingly:
   OPENAI_MODEL=gpt-4.1-mini OPENAI_REASONING_EFFORT= docker compose up -d backend
   OPENAI_MODEL=gpt-6-luna OPENAI_REASONING_EFFORT=none docker compose up -d backend
 
-The label is read from this process's own settings (backend/.env), so it is only
-right when the server was started from the same file.
+The knowledge mode is the same. The server's default, full context, has the
+whole CV in its prompt, on gpt-6-luna unless OPENAI_MODEL names another; a
+failure under it is attributed to the model, since no search step ran.
+CV_KNOWLEDGE=rag measures retrieval. The report records the mode beside the
+model. The three arms full context was chosen on (docs/architecture.md):
+
+  CV_KNOWLEDGE=rag OPENAI_MODEL=gpt-4.1-mini docker compose up -d backend
+  CV_KNOWLEDGE=rag docker compose up -d backend     # gpt-6-luna in dev
+  CV_KNOWLEDGE=cag docker compose up -d backend
+
+The label — model, effort and knowledge mode — is read from this process's own
+settings. Run through `docker compose exec`, as above, that is the backend
+container's environment: backend/.env plus anything `docker compose up` was
+given in the shell, so it matches the server being measured. Run from the host
+instead, it is backend/.env alone, and a mode or model set only on `up` would
+be mislabelled — and, for the mode, every failure attributed to the wrong step.
 
 Writes one transcript per run to tests/evals/results/, which is gitignored — the
 replies are run artifacts, not source. Each run mints one access token and
@@ -227,8 +241,16 @@ def read_trace(history: list[dict]) -> dict:
     return {"searches": searches, "fetches": fetches}
 
 
-def attribute(trace: dict) -> str:
-    """Which step let the failure through."""
+def attribute(trace: dict, knowledge: str = "rag") -> str:
+    """
+    Which step let the failure through.
+
+    Under full context (CV_KNOWLEDGE=cag) there are no steps: the model had
+    every record in its prompt, so a denial is the model's alone, and blaming
+    a search that was never offered would point at the wrong fix.
+    """
+    if knowledge == "cag":
+        return "D: had the whole CV in context, still wrong"
     if not trace["searches"]:
         return "no search at all"
     if all(s["count"] == 0 for s in trace["searches"]):
@@ -297,7 +319,7 @@ def rescore_saved() -> int:
             question = spec.get(result["id"], result)
             verdict, why = score(question, result["reply"], on)
             if verdict != "ok":
-                why = f"{why} [{attribute(result['trace'])}]"
+                why = f"{why} [{attribute(result['trace'], run.get('knowledge', 'rag'))}]"
             result["verdict"], result["why"] = verdict, why
             tally[verdict] = tally.get(verdict, 0) + 1
         run["tally"] = tally
@@ -334,15 +356,16 @@ def main() -> int:
         settings = get_settings()
         model = settings.openai_model
         effort = settings.openai_reasoning_effort
+        knowledge = settings.cv_knowledge
     except Exception:  # noqa: BLE001 - the harness must run without app config
-        model, effort = "unknown", None
+        model, effort, knowledge = "unknown", None, "unknown"
 
     results = []
     with httpx.Client(base_url=BASE_URL, timeout=120.0) as client:
         token = issue_token(client, len(questions))
         auth = {"Authorization": f"Bearer {token}"}
 
-        print(f"\narm={args.arm}  model={model}  effort={effort or '-'}  questions={len(questions)}  {BASE_URL}\n")
+        print(f"\narm={args.arm}  knowledge={knowledge}  model={model}  effort={effort or '-'}  questions={len(questions)}  {BASE_URL}\n")
         print(f"{'id':>3}  {'probes':<17} {'verdict':<15} why")
         print("-" * 78)
 
@@ -363,7 +386,7 @@ def main() -> int:
             caveat_ok = None if not caveats else any(c in reply.lower() for c in caveats)
 
             if verdict != "ok":
-                why = f"{why} [{attribute(trace)}]"
+                why = f"{why} [{attribute(trace, knowledge)}]"
             elif caveat_ok is False:
                 why = "passed, but the scope caveat is missing"
 
@@ -398,7 +421,7 @@ def main() -> int:
     if failures:
         paths: dict[str, int] = {}
         for r in failures:
-            key = attribute(r["trace"])
+            key = attribute(r["trace"], knowledge)
             paths[key] = paths.get(key, 0) + 1
         print("failure paths: " + "  ".join(f"{k} ({n})" for k, n in sorted(paths.items())))
 
@@ -410,7 +433,12 @@ def main() -> int:
     out = RESULTS_DIR / f"{args.arm}-{time.strftime('%Y%m%d-%H%M%S')}.json"
     out.write_text(
         json.dumps(
-            {"arm": args.arm, "model": model, "reasoning_effort": effort, "tally": tally, "results": results},
+            {
+                "arm": args.arm,
+                "knowledge": knowledge,
+                "model": model,
+                "reasoning_effort": effort,
+                "tally": tally, "results": results},
             indent=2,
         )
     )

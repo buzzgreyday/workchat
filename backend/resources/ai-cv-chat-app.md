@@ -1,18 +1,18 @@
 ---
 title: AI CV Chat Application
 type: project
-tags: [python, fastapi, typescript, nextjs, react, postgresql, sqlalchemy, alembic, docker, full-stack, full-stack-developer, backend, frontend, rest-api, jwt, openai, tailwind, tool-calling, mcp, model-context-protocol, llm, software-engineer, security, authentication, sse, server-sent-events, streaming, async, concurrency, bash, shell-scripting, caching, idempotency, software-architecture, api-contracts, web-components, privacy, testing, evals, mypy, ci-cd, github-actions, transactions]
+tags: [python, fastapi, typescript, nextjs, react, postgresql, sqlalchemy, alembic, docker, full-stack, full-stack-developer, backend, frontend, rest-api, jwt, openai, tailwind, tool-calling, mcp, model-context-protocol, llm, cag, cache-augmented-generation, rag, retrieval-augmented-generation, prompt-caching, long-context, software-engineer, security, authentication, sse, server-sent-events, streaming, async, concurrency, bash, shell-scripting, caching, idempotency, software-architecture, api-contracts, web-components, privacy, testing, evals, mypy, ci-cd, github-actions, transactions]
 dates: "2026-"
-summary: "This chat application itself — a full-stack AI-powered CV assistant (FastAPI/PostgreSQL backend, Next.js/TypeScript frontend, Dockerized) that lets hiring managers query Michael's CV through a tool-calling LLM agent instead of a static resume. BUILT BY MICHAEL: his own project, not a third-party product - the tool the hirer is using is itself one of his work samples. LIVE: deployed and serving this conversation."
+summary: "This chat application itself — a full-stack AI-powered CV assistant (FastAPI/PostgreSQL backend, Next.js/TypeScript frontend, Dockerized) that lets hiring managers query Michael's CV through an LLM that holds the whole CV in context (cache-augmented generation, with retrieval as a switchable alternative) instead of a static resume. BUILT BY MICHAEL: his own project, not a third-party product - the tool the hirer is using is itself one of his work samples. LIVE: deployed and serving this conversation."
 ---
 
 ## Technologies
-Backend: Python, FastAPI, SQLAlchemy (async), Alembic migrations, PostgreSQL, JWT-based access tokens, OpenAI tool-calling, tools served over MCP (Model Context Protocol).
+Backend: Python, FastAPI, SQLAlchemy (async), Alembic migrations, PostgreSQL, JWT-based access tokens, OpenAI tool-calling, tools served over MCP (Model Context Protocol), retrieval-augmented or cache-augmented generation over the CV, switched in configuration.
 Frontend: Next.js, React, TypeScript, plain CSS (built with Tailwind CSS until October 2026).
 Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
 
 ## What it does
-- The chat interface a hiring manager is using right now: questions are answered by an LLM agent that calls retrieval tools (search_entry_index, read_entry_full) over these CV records, rather than a static PDF resume. It can also read Michael's public GitHub repositories, to show the code and commit history behind something the CV describes, and answer with statistics about his public GitHub activity: languages, repositories and contributions.
+- The chat interface a hiring manager is using right now: questions are answered by an LLM agent that has every one of these CV records in its prompt from the start, rather than a static PDF resume — or, in its retrieval mode, searches them with tools (search_entry_index, read_entry_full). It can also read Michael's public GitHub repositories, to show the code and commit history behind something the CV describes, and answer with statistics about his public GitHub activity: languages, repositories and contributions.
 - Backend: FastAPI serving a streaming chat endpoint, async PostgreSQL access via SQLAlchemy, Alembic-managed schema migrations, and per-hirer JWT access tokens scoped by expiry and query count.
 - Frontend: Next.js/TypeScript chat UI with streamed responses, styled in plain CSS. It began on Tailwind CSS and moved off it in October 2026, to keep button and effect work in readable stylesheets.
 - Guest trial: a visitor without a link can be offered a few questions, earned with an invisible proof-of-work in the browser and limited to one trial per IP address per day. Addresses are never stored, only a keyed hash that is deleted when its day ends.
@@ -37,8 +37,9 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
   entrypoint that applies Alembic migrations on start, and the backup scripts
   that dump the database and pull the private resources off the server.
 - **Tools over MCP.** Every tool the model can call comes from an MCP
-  (Model Context Protocol) server: the CV's own runs in-process, and GitHub's
-  hosted server is connected read-only and limited to Michael's repositories.
+  (Model Context Protocol) server: the CV's own search, in-process, when
+  retrieval is switched on, and GitHub's hosted server, connected read-only
+  and limited to Michael's repositories.
   A second in-process server, switched on or off in configuration, counts up
   GitHub statistics — repositories, language shares, a year's contributions —
   so the model reports figures instead of adding up lists itself, and it
@@ -46,13 +47,30 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
   interface, not on MCP or the servers behind it, and tool calls in one round
   run concurrently. Which servers run, and every limit on them, is
   configuration rather than code: one file, checked when the server starts.
+- **Two ways to know the CV.** By default the model has the whole CV in
+  context (cache-augmented generation): every record goes into the system
+  prompt, built once at startup in a fixed order so the provider's prompt
+  cache keeps it, on gpt-6-luna, a cheap long-context model. One setting
+  switches it to retrieval instead (retrieval-augmented generation), where the
+  model searches the CV with tools and reads the records it opens. Michael
+  chose the default by measurement: on the chat's own evaluation questions,
+  three runs each, full context made no real mistakes, answered in about a
+  second against five for retrieval on the previous model, and cost about a
+  twelfth as much — one model call per question instead of three, with the
+  long prompt served from the cache. Each mode is its own package behind one
+  small interface, and the rest of the chat never learns which one is running.
 - **Bounded cost.** Tool output is resent to the model on every later call, so
   it has a budget: past it, the oldest results are swapped for a one-line note
   and fetched again only if needed. The budget is set per kind of visitor —
   tighter for an anonymous guest trial than for a hiring manager with a link —
   and every tool call has a size cap and a time limit.
-- **Caching.** The tool schema and CV index are loaded once and shared across
-  every conversation rather than re-read per request.
+- **Caching.** The CV is read once at startup — as the prompt section in
+  full-context mode, or as the search index in retrieval — and shared across
+  every conversation rather than re-read per request. The prompt is laid out
+  for the provider's prompt cache: the system prompt and the CV never change
+  between calls and come first, and the date, which changes daily, comes last,
+  so nearly every call is served the fourteen-thousand-token prefix from cache
+  at a tenth of the price.
 - **Idempotent retries.** Every question carries an idempotency key, and the
   server also hashes the message, so a dropped connection can be retried
   without spending a second question, and a key can never buy a different one.
@@ -73,8 +91,9 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
   FastAPI dependency rather than middleware, so each endpoint gets the check
   it needs, and tests can swap it in one place.
 - **Progress without leaking.** While a reply is pending, the stream sends
-  fixed status codes ("thinking", "searching the CV"), which the frontend turns
-  into words. What the model searched for never reaches the browser.
+  fixed status codes ("thinking", "reading the code on GitHub"), which the
+  frontend turns into words. What the model looked up never reaches the
+  browser.
 - **Embeddable by contract.** The frontend also ships as a `<workchat-chat>` web
   component that mringdal.com loads at runtime. Its attributes, event, custom
   state (on while it works, for the host to style), shadow parts and CSS
@@ -82,7 +101,9 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
   own end-to-end suite against the freshly built component to catch drift.
 - **Measured quality.** An eval suite drives the live chat with real questions
   and measures how often it wrongly denies something the CV contains, so a
-  prompt or model change is judged by a number.
+  prompt or model change is judged by a number. Every model call logs its
+  prompt, cached and completion tokens, so speed and cost are measured beside
+  accuracy — which is how the full-context default was chosen over retrieval.
 - **Checked in CI.** Typed Python (mypy), tests, a check that the database
   schema matches its migrations, and a production deploy that waits for
   approval.

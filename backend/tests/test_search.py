@@ -6,7 +6,7 @@ ranked is arguable on its own terms, without a model or a tool schema involved.
 """
 import pytest
 
-from app.services.search import CVSearch
+from app.services.knowledge.rag import CVSearch
 
 
 @pytest.fixture

@@ -1,22 +1,20 @@
 """
-Searching the CV.
+Searching the CV: the retrieval half of retrieval-augmented generation.
 
 Nothing here knows an LLM exists. It takes strings and returns records, which is
 what lets it be exercised — and its ranking argued about — without a model, a
 tool schema or a vendor SDK in the process. The adapter that turns these results
-into something a model can read is the CV's tool server, in
-`app/services/tools/cv_entries.py`.
+into something a model can read is the CV's tool server, beside it in
+`cv_entries.py`.
 """
 
 import asyncio
 from dataclasses import dataclass, field
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import aiofiles
 
-from app.common.config import get_settings
 from app.common.logging.logging import logger
 from app.services.indexing import scan
 
@@ -59,17 +57,17 @@ class CVSearch:
     The CV index and the markdown behind it.
 
     Holds no per-conversation state, so one instance is shared across every chat.
-    The corpus is scanned into memory once — at startup by `main.py`, lazily on
-    first use otherwise — and kept for the life of the process.
+    The corpus is scanned into memory once — at startup, through `RagKnowledge`,
+    lazily on first use otherwise — and kept for the life of the process.
     """
 
-    def __init__(self, resources_dir: Path | None = None) -> None:
+    def __init__(self, resources_dir: Path) -> None:
         # Resolved here rather than trusted from the caller: `_within_resources`
         # guards traversal by asking whether this directory is among a path's
         # resolved parents, so an unresolved path with a symlink in it — a
         # pytest tmp_path on macOS, a symlinked deploy directory — would fail
         # containment for every record while search itself kept working.
-        self._resources_dir = (resources_dir or get_settings().resources_dir).resolve()
+        self._resources_dir = resources_dir.resolve()
         self._index: list[dict[str, Any]] | None = None
         self._bodies: dict[str, str] = {}
 
@@ -94,7 +92,10 @@ class CVSearch:
         records, bodies = await asyncio.to_thread(scan, self._resources_dir)
         if not records:
             raise RuntimeError(f"No CV records found under {self._resources_dir}")
-        self._index, self._bodies = records, bodies
+        # Lowercased here rather than by the scan: matching is case-blind, and
+        # the scan's other reader shows the model the text as written.
+        self._index = records
+        self._bodies = {file: body.lower() for file, body in bodies.items()}
         logger.info("Built the CV index", extra={"records": len(records)})
         return records
 
@@ -210,10 +211,3 @@ class CVSearch:
     def _within_resources(self, path: Path) -> bool:
         """Guards the traversal `file` would otherwise allow."""
         return path.exists() and self._resources_dir in path.resolve().parents
-
-
-@lru_cache
-def get_search() -> CVSearch:
-    # Built on first call and kept — the index and bodies it caches are what
-    # make sharing it worthwhile.
-    return CVSearch()

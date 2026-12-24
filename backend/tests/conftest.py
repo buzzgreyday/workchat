@@ -24,9 +24,9 @@ from app.common.config import get_settings
 from app.common.db import Base, get_db, get_session_factory, transaction
 from app.factory import create_app
 from app.openai.client import get_openai_client
-from app.routes.chat import get_model_tools, get_tool_results_budget
+from app.routes.chat import get_cv_section, get_model_tools, get_tool_results_budget
 from app.services.chat import ModelTools
-from app.services.search import get_search
+from app.services.knowledge.rag import RagKnowledge
 from app.services.tools import ToolResultsBudget, open_tool_router
 
 _TEST_RESOURCES = Path(tempfile.mkdtemp(prefix="cv-test-"))
@@ -67,7 +67,7 @@ os.environ.setdefault("TRIAL_POW_MAX_NUMBER", "1000")
 # Everything the application caches for the life of a process. The suite is one
 # process, so a value built against an earlier test's environment would outlive
 # it; clearing here is what keeps the settings above authoritative.
-for _cache in (get_settings, get_search, get_openai_client, get_session_factory):
+for _cache in (get_settings, get_openai_client, get_session_factory):
     _cache.cache_clear()
 
 
@@ -177,13 +177,16 @@ def openai_mock():
 @pytest.fixture
 async def model_tools():
     """
-    The CV's tools, connected as the lifespan connects them, and no remote
-    server: a test never reaches the network for a tool.
+    The CV's tools, connected as the lifespan connects them under retrieval,
+    and no remote server: a test never reaches the network for a tool.
+    Retrieval rather than the default full context because it is the mode
+    with tools, and so with more of the turn to exercise; full context is
+    covered by test_knowledge.py and test_startup.py.
 
     A fixture, because the ASGI transport the client drives does not run the
     lifespan, and the route reads the tools the lifespan would have built.
     """
-    router = await open_tool_router(get_search())
+    router = await open_tool_router(RagKnowledge(get_settings().resources_dir).tool_servers())
     try:
         yield ModelTools(router)
     finally:
@@ -207,6 +210,9 @@ async def client(app, session_maker, openai_mock, model_tools):
     app.dependency_overrides[get_session_factory] = lambda: session_maker
     app.dependency_overrides[get_openai_client] = lambda: openai_mock
     app.dependency_overrides[get_model_tools] = lambda: model_tools
+    # Retrieval's section, which is none: the lifespan that would load a mode
+    # does not run under the ASGI transport.
+    app.dependency_overrides[get_cv_section] = lambda: ""
     app.dependency_overrides[get_tool_results_budget] = lambda: ToolResultsBudget()
     try:
         async with httpx.AsyncClient(
