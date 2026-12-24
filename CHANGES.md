@@ -7,6 +7,16 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.19.1] - 2026-12-24
+
+### Fixed
+
+- **Quoted code says which file it is from.** The view above code shows the
+  path a fence gives after its language, and the model was giving the
+  language alone, so the first quote in production came out under "Python".
+  The note it reads with each file it opens from GitHub now asks for
+  ```python backend/app/main.py, and it writes it.
+
 ## [0.19.0] - 2026-12-24
 
 ### Added
