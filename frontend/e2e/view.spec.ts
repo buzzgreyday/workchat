@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-
 import { expect, type Page, type Route, test } from "@playwright/test";
 
 import { mockBackend, openChat, replyWith, waitForReady } from "./backend";
+import { type Open, serveEmbed, SURFACES } from "./surfaces";
 
 /**
  * Code and tables in a reply (components/view).
@@ -33,13 +32,6 @@ ${CODE}
 | TypeScript | A shorter list | 24% |
 `;
 
-/** A narrow page of somebody else's, with this build's element on it. */
-const HOST_PAGE = `<!doctype html><meta name="viewport" content="width=device-width">
-  <style>body{margin:0;font-family:serif;background:#fff}</style>
-  <div style="height:600px;max-width:380px">
-    <workchat-chat claim="a-claim-token" api-url="/api"></workchat-chat>
-  </div><script type="module" src="/embed.js"></script>`;
-
 /**
  * A light page that hands the chat a light palette, as EMBED.md allows. Code
  * takes its colours from these, so it has to stay readable on white too.
@@ -57,13 +49,6 @@ const LIGHT_HOST_PAGE = `<!doctype html><meta name="viewport" content="width=dev
 
 /** WCAG's AA for body text: code is read, not glanced at. */
 const READABLE_CONTRAST = 4.5;
-
-type Open = (page: Page) => Promise<void>;
-
-const SURFACES: Record<string, Open> = {
-  standalone: openChat,
-  embedded: openEmbedded,
-};
 
 for (const [surface, open] of Object.entries(SURFACES)) {
   test.describe(surface, () => {
@@ -174,13 +159,6 @@ async function ask(page: Page, open: Open, reply: string) {
   await expect(page.locator(".view").first()).toBeVisible();
 }
 
-/** Both files from here: the point is this build's element. */
-async function openEmbedded(page: Page) {
-  await page.route("**/host-page", serveHostPage);
-  await page.route("**/embed.js", serveEmbed);
-  await page.goto("/host-page");
-}
-
 async function openLightHost(page: Page) {
   await page.route("**/light-host-page", serveLightHostPage);
   await page.route("**/embed.js", serveEmbed);
@@ -189,17 +167,6 @@ async function openLightHost(page: Page) {
 
 function serveLightHostPage(route: Route) {
   return route.fulfill({ contentType: "text/html", body: LIGHT_HOST_PAGE });
-}
-
-function serveHostPage(route: Route) {
-  return route.fulfill({ contentType: "text/html", body: HOST_PAGE });
-}
-
-function serveEmbed(route: Route) {
-  return route.fulfill({
-    contentType: "text/javascript",
-    body: readFileSync("public/embed.js", "utf8"),
-  });
 }
 
 function colourOf(page: Page, selector: string) {

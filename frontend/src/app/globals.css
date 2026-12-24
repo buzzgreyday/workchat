@@ -2,6 +2,7 @@
 @import "./styles/page.css";
 @import "./styles/chat.css";
 @import "./styles/view.css";
+@import "./styles/media.css";
 
 /* ==========================================================================
    The scheme.
@@ -67,6 +68,11 @@
   /* What the conversation fades into as it passes behind the box to type
      in: the colour round the box. */
   --chat-fade: var(--chat-panel);
+  /* Behind a picture or video full screen. The fade, not --chat-bg: a host
+     that lays the chat on its own page makes --chat-bg transparent, and the
+     viewer then showed the conversation through itself. The fade is the
+     colour round the box to type in, which has to be solid already. */
+  --chat-viewer-bg: var(--chat-fade);
 
   --chat-input-bg: var(--chat-panel-alt);
   --chat-input-text: var(--chat-text);

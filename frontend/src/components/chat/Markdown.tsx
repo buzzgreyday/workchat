@@ -4,6 +4,9 @@ import remarkGfm from "remark-gfm";
 
 import CodeView from "@/components/view/CodeView";
 import TableView from "@/components/view/TableView";
+import { MEDIA_LANGUAGE } from "@/lib/media";
+
+import MediaBlock from "./MediaBlock";
 
 /** The tree node react-markdown hands a component, and what can sit inside one. */
 type HastElement = NonNullable<ExtraProps["node"]>;
@@ -29,6 +32,7 @@ const FILE_NAME = /^[\w@./()[\]-]*\.\w+$/;
  */
 const COMPONENTS: Components = {
   a: ExternalLink,
+  img: ImageLink,
   pre: CodeBlock,
   table: TableView,
 };
@@ -57,11 +61,32 @@ function ExternalLink({ href, title, children }: ComponentProps<"a">) {
   );
 }
 
-/** A fence becomes a code view; any other `<pre>` stays as it was written. */
+/**
+ * An image from an address in the reply, as a link to it.
+ *
+ * Never loaded: the address is the model's, perhaps copied from something it
+ * read, and fetching it would tell that site about the visitor. The CV's own
+ * pictures come by id instead (`MediaBlock`).
+ */
+function ImageLink({ src, alt }: ComponentProps<"img">) {
+  return typeof src === "string" ? (
+    <ExternalLink href={src}>{alt || src}</ExternalLink>
+  ) : null;
+}
+
+/** A fence becomes media or code; any other `<pre>` stays as it was written. */
 function CodeBlock({ node, children }: ComponentProps<"pre"> & ExtraProps) {
   const fence = readFence(node);
 
-  return fence ? <CodeView {...fence} /> : <pre>{children}</pre>;
+  if (!fence) {
+    return <pre>{children}</pre>;
+  }
+
+  return fence.language === MEDIA_LANGUAGE ? (
+    <MediaBlock text={fence.code} />
+  ) : (
+    <CodeView {...fence} />
+  );
 }
 
 /**

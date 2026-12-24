@@ -165,6 +165,7 @@ one of these moves that part alone:
 | `--chat-typing` | The dots while a reply is written | `--chat-text-muted` |
 | `--chat-scrollbar` | The transcript's scrollbar: a thin thumb, with no track and no arrows | `--chat-text-muted` |
 | `--chat-fade` | What the conversation fades into as it scrolls behind the box to type in: the colour round the box | `--chat-panel` |
+| `--chat-viewer-bg` | Behind a picture or video opened full screen. Never transparent: the conversation would show through | `--chat-fade` |
 | `--chat-input-bg`, `--chat-input-text`, `--chat-input-placeholder`, `--chat-input-border` | The input | `--chat-panel-alt`, `--chat-text`, `--chat-text-muted`, `--chat-border` |
 | `--chat-input-focus` | The input's border and glow on focus | `--chat-accent` |
 | `--chat-send-bg`, `--chat-send-icon` | The send button | `--chat-accent`, `--chat-on-accent` |
@@ -320,6 +321,16 @@ into its own shadow root and otherwise leaves the document as it found it.
 keep their reading column, and the host paints the band behind them. The
 element's box is `--chat-bg`; set it to the band's colour, or the element's
 background to `transparent`.
+
+## Pictures and videos
+
+A reply can show media from the CV, loaded from `api-url`. A host whose
+Content-Security-Policy limits `img-src`, `media-src` or `connect-src` has to
+allow that origin in each, or the rows appear with empty stills.
+
+One opens in a modal `<dialog>` inside the shadow root, which covers the whole
+window whatever box the chat is in. It keeps its own Escape: a host that closes
+the chat's dialog on that key does not see it while a picture is open.
 
 ## Guest trials
 
