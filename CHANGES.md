@@ -9,6 +9,17 @@ tracked independently._
 
 ## [0.18.0] - 2026-12-24
 
+### Security
+
+- **Pillow is gone.** It carried a medium advisory with no fixed release:
+  ImageMath's integer division can be crashed by a crafted TIFF. Nothing here
+  could reach it, since Pillow only drew the admin QR code and never read an
+  image from outside, but there was no version to bump to, and keeping that
+  reasoning true cost more than the dependency. The QR code is now written by
+  qrcode's pure-Python PNG writer (pypng), named outright, so a Pillow that
+  comes back with another package still does not draw it. The image is the
+  same black-and-white PNG.
+
 ### Changed
 
 - **The chat holds the whole CV in context, on gpt-6-luna.** Every record goes
