@@ -393,11 +393,12 @@ not get.
 **The chat's own pictures show a made-up owner.** Juniper Moss, the buoys and
 the figures are invented, on a sample portfolio set up as mringdal.com sets up
 the element (`header="none"`, `frame="page"`, `scrollbar="none"`, the same
-parts and ring) in other colours, and fed scripted replies. Captures of the
+parts and ring) in other colours, and fed scripted replies. Each carries a
+band saying it is an AI-generated example, and so do their descriptions, so
+neither a visitor nor the model takes them for the owner's. Captures of the
 live chat were tried first: they showed the owner's real code and GitHub
 figures, which go stale as the repositories move, and a screenshot is not the
-place to publish them. The descriptions say the portfolio is made up, so the
-model does not present it as the owner's.
+place to publish them.
 
 `services/media` reads them once at startup. The model is given a list of ids,
 titles and descriptions after the CV and before the date, whichever knowledge
