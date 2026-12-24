@@ -138,3 +138,49 @@ def test_the_prompt_section_sits_between_the_prompt_and_the_date():
 def test_an_empty_section_adds_nothing():
     now = datetime(2026, 12, 24, tzinfo=timezone.utc)
     assert system_content("THE PROMPT", "", now=now) == system_content("THE PROMPT", now=now)
+
+
+# --- a record whose frontmatter will not parse ---------------------------------
+
+BROKEN = "---\ntitle: Contact: Michael\ntags: [contact\n---\nEmail: someone@example.test\n"
+
+
+def test_an_unparseable_file_keeps_its_text_but_has_no_record(corpus):
+    (corpus / "contact.md").write_text(BROKEN)
+
+    records, bodies = scan(corpus)
+
+    assert "contact.md" not in [record["file"] for record in records]
+    assert "someone@example.test" in bodies["contact.md"]
+
+
+async def test_full_context_still_shows_the_model_an_unparseable_file(corpus):
+    """The instructions name contact.md; a stray colon in it must not leave
+    the model quoting a record it was never given."""
+    (corpus / "contact.md").write_text(BROKEN)
+    knowledge = CagKnowledge(corpus)
+    await knowledge.load()
+
+    section = knowledge.system_prompt_section()
+
+    assert '<cv_record file="contact.md">' in section
+    assert "someone@example.test" in section
+
+
+async def test_retrieval_does_not_list_an_unparseable_file(corpus):
+    """Unchanged: search ranks records, and this file has none."""
+    (corpus / "contact.md").write_text(BROKEN)
+    knowledge = RagKnowledge(corpus)
+    await knowledge.load()
+
+    hits = await knowledge.search.search(query="someone@example.test")
+
+    assert hits == []
+
+
+async def test_full_context_refuses_a_corpus_with_text_but_no_records(tmp_path):
+    """Bodies alone do not make a corpus: every file failing to parse is the
+    wholesale failure the empty-corpus check exists for."""
+    (tmp_path / "contact.md").write_text(BROKEN)
+    with pytest.raises(RuntimeError, match="No CV records"):
+        await CagKnowledge(tmp_path).load()

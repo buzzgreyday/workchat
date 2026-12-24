@@ -39,8 +39,12 @@ model. The three arms full context was chosen on (docs/architecture.md):
   CV_KNOWLEDGE=rag docker compose up -d backend     # gpt-6-luna in dev
   CV_KNOWLEDGE=cag docker compose up -d backend
 
-The label is read from this process's own settings (backend/.env), so it is only
-right when the server was started from the same file.
+The label — model, effort and knowledge mode — is read from this process's own
+settings. Run through `docker compose exec`, as above, that is the backend
+container's environment: backend/.env plus anything `docker compose up` was
+given in the shell, so it matches the server being measured. Run from the host
+instead, it is backend/.env alone, and a mode or model set only on `up` would
+be mislabelled — and, for the mode, every failure attributed to the wrong step.
 
 Writes one transcript per run to tests/evals/results/, which is gitignored — the
 replies are run artifacts, not source. Each run mints one access token and

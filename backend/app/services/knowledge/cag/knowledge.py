@@ -49,7 +49,13 @@ not in the repository, and this text has to change with the mode it describes.
 
 
 def render_corpus(bodies: Mapping[str, str]) -> str:
-    """The instructions, then every record whole, in file-name order."""
+    """
+    The instructions, then every file whole, in file-name order.
+
+    From the bodies rather than the records, so a file whose frontmatter would
+    not parse is still shown, frontmatter and all. A model reads a stray colon
+    without trouble; a parser does not.
+    """
     records = "\n\n".join(
         f'<cv_record file="{file}">\n{bodies[file].strip()}\n</cv_record>' for file in sorted(bodies)
     )
