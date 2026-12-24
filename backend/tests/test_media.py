@@ -27,33 +27,36 @@ VIDEO = {"id": "demo", "file": "demo.mp4", "poster": "phone.webp", "title": "Dem
 RECORD = """---
 title: The chat
 type: project
-media:
-  - {id: phone, file: phone.webp, title: On a phone, description: A question answered., question: How does it show code?}
-  - {id: demo, file: demo.mp4, poster: phone.webp, title: Demo, description: In use., seconds: 24}
-  - {id: gone, file: gone.webp, title: Gone, description: No such file.}
-  - {id: phone, file: demo.mp4, poster: phone.webp, title: Again, description: An id used twice.}
-  - {id: typo, file: phone.webp, title: Typo, description: A field nobody reads., postr: x.webp}
-  - collection: screens
-    title: On every screen
-    description: The chat where it runs.
-    question: How does it adapt?
-    items:
-      - {id: wide, file: wide.webp, title: Wide, description: On a laptop.}
-      - {id: tall, file: phone.webp, title: Tall, description: On a phone., question: Why so narrow?}
-  - collection: broken
-    title: Half there
-    description: One file is missing.
-    items:
-      - {id: here, file: phone.webp, title: Here, description: Present.}
-      - {id: missing, file: missing.webp, title: Missing, description: Absent.}
-  - collection: clash
-    title: Takes a used id
-    description: Its item is called phone.
-    items:
-      - {id: phone, file: phone.webp, title: Again, description: Taken.}
-      - {id: fresh, file: phone.webp, title: Fresh, description: Free.}
 ---
 Body.
+"""
+
+# Beside the record, as `chat.media.yaml`.
+MEDIA = """\
+- {id: phone, file: phone.webp, title: On a phone, description: A question answered., question: "How does it show code?"}
+- {id: demo, file: demo.mp4, poster: phone.webp, title: Demo, description: In use., seconds: 24}
+- {id: gone, file: gone.webp, title: Gone, description: No such file.}
+- {id: phone, file: demo.mp4, poster: phone.webp, title: Again, description: An id used twice.}
+- {id: typo, file: phone.webp, title: Typo, description: A field nobody reads., postr: x.webp}
+- collection: screens
+  title: On every screen
+  description: The chat where it runs.
+  question: How does it adapt?
+  items:
+    - {id: wide, file: wide.webp, title: Wide, description: On a laptop.}
+    - {id: tall, file: phone.webp, title: Tall, description: On a phone., question: "Why so narrow?"}
+- collection: broken
+  title: Half there
+  description: One file is missing.
+  items:
+    - {id: here, file: phone.webp, title: Here, description: Present.}
+    - {id: missing, file: missing.webp, title: Missing, description: Absent.}
+- collection: clash
+  title: Takes a used id
+  description: Its item is called phone.
+  items:
+    - {id: phone, file: phone.webp, title: Again, description: Taken.}
+    - {id: fresh, file: phone.webp, title: Fresh, description: Free.}
 """
 
 
@@ -66,6 +69,7 @@ def resources(tmp_path):
     (tmp_path / "media" / "unlisted.webp").write_bytes(b"not mentioned")
     (tmp_path / "contact.md").write_text("PRIVATE")
     (tmp_path / "chat.md").write_text(RECORD)
+    (tmp_path / "chat.media.yaml").write_text(MEDIA)
     return tmp_path
 
 
@@ -129,8 +133,44 @@ def test_replacing_a_file_changes_its_address(resources, library):
 
 
 def test_media_that_is_not_a_list_costs_only_that_record(resources):
-    (resources / "another.md").write_text("---\ntitle: Another\nmedia: phone.webp\n---\n")
+    (resources / "another.md").write_text("---\ntitle: Another\n---\n")
+    (resources / "another.media.yaml").write_text("phone.webp\n")
     assert [entry.id for entry in load_media(resources).listed] == ["phone", "demo", "screens"]
+
+
+def test_media_with_no_record_beside_them_are_left_out(resources):
+    (resources / "nobody.media.yaml").write_text("- {id: lone, file: phone.webp, title: Lone, description: No record.}\n")
+    assert "lone" not in {entry.id for entry in load_media(resources).listed}
+
+
+def test_media_are_not_cv_text(resources):
+    """Every byte of a record is CV text, so the media live beside it, unread by the scan."""
+    _records, bodies = scan(resources)
+    assert sorted(bodies) == ["chat.md", "contact.md"]
+    assert not any("phone.webp" in body for body in bodies.values())
+
+
+def test_no_record_in_this_repository_lists_media_in_its_frontmatter():
+    _records, bodies = scan(REAL_RESOURCES)
+    assert [file for file, body in bodies.items() if "\nmedia:" in body.split("\n---", 2)[1]] == []
+
+
+def test_a_link_out_of_the_media_folder_is_not_followed(resources):
+    (resources / "media" / "notes.png").symlink_to(resources / "contact.md")
+    (resources / "linked.md").write_text("---\ntitle: Linked\n---\n")
+    (resources / "linked.media.yaml").write_text("- {id: notes, file: notes.png, title: Notes, description: A link.}\n")
+
+    library = load_media(resources)
+    assert "notes" not in {entry.id for entry in library.listed}
+    assert library.file("notes.png") is None
+
+
+def test_a_link_within_the_media_folder_is_followed(resources):
+    (resources / "media" / "alias.webp").symlink_to(resources / "media" / "phone.webp")
+    (resources / "linked.md").write_text("---\ntitle: Linked\n---\n")
+    (resources / "linked.media.yaml").write_text("- {id: alias, file: alias.webp, title: Alias, description: A link.}\n")
+
+    assert load_media(resources).file("alias.webp") == (resources / "media" / "phone.webp").resolve()
 
 
 def test_a_collection_holds_its_items_and_lends_them_its_question(library):

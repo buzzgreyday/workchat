@@ -343,20 +343,29 @@ an empty corpus.
 
 ### Pictures and videos
 
-A record can list media in its frontmatter, and the files sit in
-`backend/resources/media/`:
+A record's media are listed in a file beside it, `ai-cv-chat-app.media.yaml`
+for `ai-cv-chat-app.md`, and the files sit in `backend/resources/media/`:
 
 ```yaml
-media:
-  - id: workchat-demo            # what the model writes; unique across the CV
-    file: workchat-demo.mp4      # avif, gif, jpg, png, webp, mp4 or webm
-    poster: workchat-demo.webp   # required for a video: shown until it plays
-    seconds: 24                  # optional
-    title: Short demo
-    description: From typing a question to reading the answer
-    alt: ...                     # optional; the description stands in
-    question: How does … ?       # optional; offered in the viewer, 80 at most
+- id: workchat-demo            # what the model writes; unique across the CV
+  file: workchat-demo.mp4      # avif, gif, jpg, png, webp, mp4 or webm
+  poster: workchat-demo.webp   # required for a video: shown until it plays
+  seconds: 24                  # optional
+  title: Short demo
+  description: From typing a question to reading the answer
+  alt: ...                     # optional; the description stands in
+  question: How does … ?       # optional; offered in the viewer, 80 at most
 ```
+
+**Beside the record, not in its frontmatter.** They were in the frontmatter
+first, and every byte of a record is CV text: full context hands the file to
+the model whole, and retrieval matches on it. The media's titles, alt text and
+file names became part of the CV, and the made-up owner in the chat's own
+pictures (below) was being read as the real one. Removing the block as the CV
+is read was the other way, and was passed over: the CV would no longer be the
+file as written, which is what `scan` promises. Only `*.md` is scanned, so a
+`.media.yaml` cannot reach the CV, and the model is told of the media in a
+list of their own. A media file with no record beside it is left out.
 
 **The question is written with the picture**, by whoever chose it, and not
 asked of the model. The model cannot see the picture, so a question it
@@ -370,14 +379,13 @@ title to guess the subject from.
 however many it holds:
 
 ```yaml
-media:
-  - collection: workchat-in-use  # an id like an item's, from the same pool
-    title: Workchat in use
-    description: On a phone and on a laptop, and a short demo
-    question: How does … ?       # optional; for any item without its own
-    items:                       # two at least; items as above, no collections
-      - id: workchat-phone
-        ...
+- collection: workchat-in-use  # an id like an item's, from the same pool
+  title: Workchat in use
+  description: On a phone and on a laptop, and a short demo
+  question: How does … ?       # optional; for any item without its own
+  items:                       # two at least; items as above, no collections
+    - id: workchat-phone
+      ...
 ```
 
 Without collections the model can show three items, so a CV with twenty would

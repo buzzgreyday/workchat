@@ -3,13 +3,13 @@ Pictures and videos a CV record can show.
 
 ```
 media/
-├── entries.py   MediaEntry, MediaCollection — what a record's frontmatter says
+├── entries.py   MediaEntry, MediaCollection — what a record's media file says
 ├── library.py   MediaLibrary — every item and collection whose files are really there
 └── prompt.py    what the model is told about them
 ```
 
-A record lists its media in frontmatter and the files sit in
-`resources/media/`. The model chooses by id and never writes an address, so it
+A record lists its media in a file beside it, `<record>.media.yaml`, and the
+files sit in `resources/media/`. The model chooses by id and never writes an address, so it
 cannot send a visitor to a file, or a site, that nobody put here.
 
 Separate from `services/knowledge`, which is how the model knows the CV's text:

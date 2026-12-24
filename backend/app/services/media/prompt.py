@@ -1,9 +1,9 @@
 """
 What the model is told about the media it can show.
 
-A list of its own rather than the records' frontmatter, which the model may
-also have read: this one holds only what really loaded, and it is there under
-retrieval too, before any record is opened.
+A list of its own, the only place the model hears of media: they are kept out
+of the records, which are CV text (`library.py`). It holds only what really
+loaded, and it is there under retrieval too, before any record is opened.
 """
 
 from collections.abc import Sequence

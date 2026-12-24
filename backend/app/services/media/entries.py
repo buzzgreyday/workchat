@@ -1,5 +1,5 @@
 """
-One item of a record's `media:` list, as the frontmatter writes it.
+One item of a record's media file, `<record>.media.yaml`, as written.
 
 Strict, and unlike `Record` refusing fields it does not know: a misspelt
 `postr:` should be a line in the log, not a video with no still.
