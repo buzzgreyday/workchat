@@ -10,14 +10,14 @@ the entries in this repository to more: there, one that would be left out fails.
 import hashlib
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import frontmatter
 from pydantic import BaseModel
 
 from app.common.logging.logging import logger
 from app.services.indexing import scan
-from app.services.media.entries import MediaEntry, MediaKind
+from app.services.media.entries import MediaCollection, MediaEntry, MediaKind
 
 MEDIA_DIR_NAME = "media"
 
@@ -36,17 +36,34 @@ class MediaItem(BaseModel):
     description: str
     alt: str
     seconds: int | None
-    # The question the viewer offers about it, or None for no offer.
+    # The question the viewer offers about it, or None for no offer. An item in
+    # a collection without one of its own has the collection's.
     question: str | None
     # The title of the record it belongs to.
     record: str
 
 
+class MediaGroup(BaseModel):
+    """A collection as the browser is told of it: one row, opening on all of its items."""
+
+    id: str
+    kind: Literal["collection"] = "collection"
+    title: str
+    description: str
+    question: str | None
+    record: str
+    items: list[MediaItem]
+
+
+Listed = MediaItem | MediaGroup
+
+
 class MediaLibrary:
     """What can be shown, and the files behind it."""
 
-    def __init__(self, items: list[MediaItem], files: Mapping[str, Path]) -> None:
-        self.items = items
+    def __init__(self, listed: list[Listed], files: Mapping[str, Path]) -> None:
+        # Items and collections, in the order the records list them.
+        self.listed = listed
         self._files = files
 
     def file(self, name: str) -> Path | None:
@@ -60,24 +77,62 @@ class MediaLibrary:
 
 
 def load_media(resources_dir: Path) -> MediaLibrary:
-    media_dir = resources_dir / MEDIA_DIR_NAME
-    items: dict[str, MediaItem] = {}
-    files: dict[str, Path] = {}
-
+    loader = _Loader(resources_dir / MEDIA_DIR_NAME)
     for record, raw in _raw_entries(resources_dir):
+        loader.add(record, raw)
+
+    logger.info("Loaded the CV's media", extra={"count": len(loader.listed)})
+    return MediaLibrary(loader.listed, loader.files)
+
+
+class _Loader:
+    """
+    Takes entries one at a time, keeping those that are right.
+
+    A collection is kept whole or not at all: shown with a picture missing, its
+    count and its title would describe something the visitor does not get.
+    """
+
+    def __init__(self, media_dir: Path) -> None:
+        self.media_dir = media_dir
+        self.listed: list[Listed] = []
+        self.files: dict[str, Path] = {}
+        self._taken: set[str] = set()
+
+    def add(self, record: str, raw: Any) -> None:
         try:
-            entry = MediaEntry.model_validate(raw)
-            if entry.id in items:
-                raise ValueError(f"the id {entry.id!r} is already taken")
-            found = _files_of(entry, media_dir)
+            listed, found, ids = self._read(record, raw)
         except (ValueError, OSError):
             logger.exception("Left out a media entry", extra={"record": record, "entry": raw})
-            continue
-        items[entry.id] = _item(entry, record, found)
-        files.update(found)
+            return
+        self.listed.append(listed)
+        self.files.update(found)
+        self._taken.update(ids)
 
-    logger.info("Loaded the CV's media", extra={"count": len(items)})
-    return MediaLibrary(list(items.values()), files)
+    def _read(self, record: str, raw: Any) -> tuple[Listed, dict[str, Path], list[str]]:
+        """The entry as listed, its files and its ids. Raises when it is wrong."""
+        if isinstance(raw, dict) and "collection" in raw:
+            collection = MediaCollection.model_validate(raw)
+            self._check_free(collection.ids)
+            found = self._files_of_all(collection.items)
+            return _group(collection, record, found), found, collection.ids
+
+        entry = MediaEntry.model_validate(raw)
+        self._check_free([entry.id])
+        found = _files_of(entry, self.media_dir)
+        return _item(entry, record, found, entry.question), found, [entry.id]
+
+    def _check_free(self, ids: list[str]) -> None:
+        if len(set(ids)) < len(ids):
+            raise ValueError(f"an id is used twice in {ids}")
+        if taken := self._taken.intersection(ids):
+            raise ValueError(f"the ids {sorted(taken)} are already taken")
+
+    def _files_of_all(self, entries: list[MediaEntry]) -> dict[str, Path]:
+        found: dict[str, Path] = {}
+        for entry in entries:
+            found.update(_files_of(entry, self.media_dir))
+        return found
 
 
 def _raw_entries(resources_dir: Path) -> Iterator[tuple[str, Any]]:
@@ -108,7 +163,7 @@ def _files_of(entry: MediaEntry, media_dir: Path) -> dict[str, Path]:
     return {name: (media_dir / name).resolve(strict=True) for name in names}
 
 
-def _item(entry: MediaEntry, record: str, files: Mapping[str, Path]) -> MediaItem:
+def _item(entry: MediaEntry, record: str, files: Mapping[str, Path], question: str | None) -> MediaItem:
     return MediaItem(
         id=entry.id,
         kind=entry.kind,
@@ -118,8 +173,22 @@ def _item(entry: MediaEntry, record: str, files: Mapping[str, Path]) -> MediaIte
         description=entry.description,
         alt=entry.alt or entry.description,
         seconds=entry.seconds,
-        question=entry.question,
+        question=question,
         record=record,
+    )
+
+
+def _group(collection: MediaCollection, record: str, files: Mapping[str, Path]) -> MediaGroup:
+    return MediaGroup(
+        id=collection.id,
+        title=collection.title,
+        description=collection.description,
+        question=collection.question,
+        record=record,
+        items=[
+            _item(entry, record, files, entry.question or collection.question)
+            for entry in collection.items
+        ],
     )
 
 

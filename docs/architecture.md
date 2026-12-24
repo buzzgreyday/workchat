@@ -366,6 +366,30 @@ there knows what it is evidence of. An item without one offers no question; a
 generic "Tell me more about …" was tried and dropped, as it handed the model a
 title to guess the subject from.
 
+**Items on one topic can be a collection**, which a reply shows as one row
+however many it holds:
+
+```yaml
+media:
+  - collection: workchat-in-use  # an id like an item's, from the same pool
+    title: Workchat in use
+    description: On a phone and on a laptop, and a short demo
+    question: How does … ?       # optional; for any item without its own
+    items:                       # two at least; items as above, no collections
+      - id: workchat-phone
+        ...
+```
+
+Without collections the model can show three items, so a CV with twenty would
+have it pick three almost at random, and a visitor would never learn the rest
+were there. A collection is one of the three and opens on all of its items.
+The model is shown each collection with its items under it, so it can still
+show one item alone when that one is the answer. Collections are written
+rather than one per record, since a record can hold two topics and a group
+nobody named has no title or question. A collection with any item wrong is left
+out whole: its count and its title would describe something the visitor does
+not get.
+
 `services/media` reads them once at startup. The model is given a list of ids,
 titles and descriptions after the CV and before the date, whichever knowledge
 mode is on, and shows some by writing a fence of language `media` with an id a

@@ -33,6 +33,9 @@ CONTENT_TYPES = IMAGE_TYPES | VIDEO_TYPES
 # contact.md and the system prompt are one directory up.
 _FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
+# Lower case words joined by hyphens: easy for the model to copy exactly.
+ID_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
+
 MAX_TITLE_CHARS = 80
 MAX_DESCRIPTION_CHARS = 240
 # The question is the label of a button in the viewer's bottom bar, where two
@@ -44,7 +47,7 @@ class MediaEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # What the model writes to show it. Unique across the whole CV.
-    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    id: str = Field(pattern=ID_PATTERN)
     file: str
     title: str = Field(min_length=1, max_length=MAX_TITLE_CHARS)
     description: str = Field(min_length=1, max_length=MAX_DESCRIPTION_CHARS)
@@ -79,6 +82,36 @@ class MediaEntry(BaseModel):
         if self.kind == "video" and self.poster is None:
             raise ValueError("a video needs a poster: the image shown until it is played")
         return self
+
+
+class MediaCollection(BaseModel):
+    """
+    Items about one topic, shown as one row that opens on all of them.
+
+    Written, not worked out: a record can hold two topics, and a group made up
+    from file names would have no title, nothing to say and no question.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    # What the model writes to show the whole topic. Shares the items' ids.
+    collection: str = Field(pattern=ID_PATTERN)
+    title: str = Field(min_length=1, max_length=MAX_TITLE_CHARS)
+    description: str = Field(min_length=1, max_length=MAX_DESCRIPTION_CHARS)
+    # Offered for any of its items that has no question of its own.
+    question: str | None = Field(default=None, min_length=1, max_length=MAX_QUESTION_CHARS)
+    # Two at least: a collection of one is an item with a longer name. An
+    # item here is an item, so a collection cannot hold another.
+    items: list[MediaEntry] = Field(min_length=2)
+
+    @property
+    def id(self) -> str:
+        return self.collection
+
+    @property
+    def ids(self) -> list[str]:
+        """Its own id and its items', each of which the model may write."""
+        return [self.collection, *(item.id for item in self.items)]
 
 
 def suffix_of(name: str) -> str:

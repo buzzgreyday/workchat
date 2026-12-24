@@ -1,6 +1,6 @@
 import MediaView from "@/components/view/MediaView";
 import { useMedia } from "@/hooks/useMedia";
-import { readMediaIds } from "@/lib/media";
+import { readMediaIds, slidesOf } from "@/lib/media";
 import type { MediaItem } from "@/types/media";
 
 import { useControls } from "./ChatProvider";
@@ -19,9 +19,9 @@ export default function MediaBlock({ text }: { text: string }) {
 
   // Not offered when there is no asking, nor over something half typed, which
   // it would replace. A question from here before may be swapped for another.
-  const canAsk = !disabled && (input === "" || items.map(questionOf).includes(input));
+  const canAsk = !disabled && (input === "" || slidesOf(items).map(questionOf).includes(input));
 
-  return <MediaView items={items} onAsk={canAsk ? setInput : undefined} />;
+  return <MediaView listed={items} onAsk={canAsk ? setInput : undefined} />;
 }
 
 function questionOf(item: MediaItem): string | null {

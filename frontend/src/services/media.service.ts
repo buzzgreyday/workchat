@@ -1,9 +1,9 @@
 import { apiUrl } from "@/lib/api";
-import type { MediaItem } from "@/types/media";
+import type { MediaListed } from "@/types/media";
 
 class MediaService {
   /** The request, kept so a page of replies asks for the list once. */
-  private listed: Promise<MediaItem[]> | null = null;
+  private listed: Promise<MediaListed[]> | null = null;
 
   /**
    * Everything the chat can show.
@@ -11,7 +11,7 @@ class MediaService {
    * Asked for when a reply first shows something, since most conversations
    * never do. A failure is forgotten, so the next reply asks again.
    */
-  list(): Promise<MediaItem[]> {
+  list(): Promise<MediaListed[]> {
     this.listed ??= fetchList().catch(this.forget.bind(this));
 
     return this.listed;
@@ -25,7 +25,7 @@ class MediaService {
 
 // Plain `fetch`: the list is public, like the files, which an <img> could not
 // send a token for.
-async function fetchList(): Promise<MediaItem[]> {
+async function fetchList(): Promise<MediaListed[]> {
   const response = await fetch(`${apiUrl()}/media`);
 
   if (!response.ok) {

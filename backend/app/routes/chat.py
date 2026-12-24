@@ -65,7 +65,7 @@ def get_cv_section(request: Request) -> str:
     """
     knowledge: CVKnowledge = request.app.state.cv_knowledge
     media: MediaLibrary = request.app.state.media
-    sections = (knowledge.system_prompt_section(), media_section(media.items))
+    sections = (knowledge.system_prompt_section(), media_section(media.listed))
     return "\n\n".join(filter(None, sections))
 
 

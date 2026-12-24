@@ -8,7 +8,7 @@ public repository already.
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from app.services.media import MediaItem, MediaLibrary, content_type
+from app.services.media import Listed, MediaLibrary, content_type
 
 router = APIRouter(prefix="/media", tags=["Media"])
 
@@ -23,8 +23,9 @@ def get_media_library(request: Request) -> MediaLibrary:
 
 
 @router.get("", summary="List the media the chat can show")
-async def list_media(library: MediaLibrary = Depends(get_media_library)) -> list[MediaItem]:
-    return library.items
+async def list_media(library: MediaLibrary = Depends(get_media_library)) -> list[Listed]:
+    """Items, and collections holding items, told apart by `kind`."""
+    return library.listed
 
 
 @router.get("/{name}", response_class=FileResponse, summary="One media file")

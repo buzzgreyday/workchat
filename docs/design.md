@@ -132,6 +132,12 @@ visitor knows what a tap is worth. A play mark and the length tell a video from
 a picture. Every still has a hairline, since a screenshot of the chat is the
 same navy as what is round it.
 
+A collection is one row: its first three stills stacked like cards, the front
+one whole and the others peeking out above it, dimmed, and a count under the
+words ("2 pictures · 1 video"). The stack has no play mark, since pressing it
+opens a picture as often as a video. Twenty pictures on a topic make a reply no
+taller than one does.
+
 One opens over the whole window, embedded or not: a picture in a narrow dialog
 on somebody else's page would be no bigger than the still. The viewer is the
 page's navy with nothing on it but the item, its words and three buttons. A

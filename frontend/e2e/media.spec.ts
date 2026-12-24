@@ -38,6 +38,23 @@ const DEMO = {
   question: "What happens between asking and the answer?",
 };
 
+/** A collection, as the backend lists one: its items' questions already filled. */
+const SCREENS = {
+  id: "screens",
+  kind: "collection",
+  title: "On every screen",
+  description: "Where the chat runs",
+  question: "How does it adapt to the screen?",
+  record: "AI CV Chat Application",
+  items: [
+    { ...PHONE, id: "wide", url: "/media/wide.webp?v=1", title: "On a laptop", question: "How does it adapt to the screen?" },
+    { ...PHONE, id: "tall", url: "/media/tall.webp?v=1", title: "Tall and narrow", question: "Why so narrow?" },
+    { ...DEMO, id: "clip", url: "/media/clip.mp4?v=1", poster_url: "/media/clip.webp?v=1", title: "A clip", question: "How does it adapt to the screen?" },
+  ],
+};
+
+const COLLECTION_REPLY = "Here:\n\n```media\nscreens\nparts\n```\n\nThat is all.";
+
 /** Drawn, so the suite keeps no pictures. The page only cares that it is one. */
 const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2400"><rect width="1200" height="2400" fill="#94b4c1"/></svg>`;
 
@@ -178,6 +195,59 @@ test("an image from an address in the reply is a link, and is not fetched", asyn
   expect(asked.filter(isElsewhere)).toEqual([]);
 });
 
+for (const [surface, open] of Object.entries(SURFACES)) {
+  test(`${surface}: a collection is one row, saying what it holds`, async ({ page }) => {
+    await ask(page, open, COLLECTION_REPLY);
+
+    await expect(page.locator(".media-row")).toHaveCount(2);
+    const row = page.locator(".media-row", { hasText: "On every screen" });
+    await expect(row).toContainText("2 pictures · 1 video");
+    await expect(row.locator(".media-stack img")).toHaveCount(3);
+  });
+}
+
+test("a collection opens on its first item, with the rest of the reply after it", async ({ page }) => {
+  await ask(page, openChat, COLLECTION_REPLY);
+  await openItem(page, "On every screen");
+
+  await expect(page.getByText("1 of 4")).toBeVisible();
+  await expect(page.locator(".media-caption")).toContainText("On a laptop");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".media-caption")).toContainText("Tall and narrow");
+});
+
+test("the row after a collection opens past its items", async ({ page }) => {
+  await ask(page, openChat, COLLECTION_REPLY);
+  await openItem(page, "How it fits together");
+
+  await expect(page.getByText("4 of 4")).toBeVisible();
+});
+
+test("an item offers the collection's question, unless it has its own", async ({ page }) => {
+  await ask(page, openChat, COLLECTION_REPLY);
+  await openItem(page, "On every screen");
+  await expect(page.locator(".media-ask")).toContainText("How does it adapt to the screen?");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".media-ask")).toContainText("Why so narrow?");
+});
+
+test("an item in a collection can be shown alone", async ({ page }) => {
+  await ask(page, openChat, "Here:\n\n```media\ntall\n```\n\nThat is all.");
+
+  await expect(page.locator(".media-row")).toHaveCount(1);
+  await expect(page.locator(".media-row")).toContainText("Tall and narrow");
+  await expect(page.locator(".media-stack")).toHaveCount(0);
+});
+
+test("a collection named with one of its items shows that item once", async ({ page }) => {
+  await ask(page, openChat, "Here:\n\n```media\nscreens\ntall\n```\n\nThat is all.");
+  await openItem(page, "On every screen");
+
+  await expect(page.getByText("1 of 3")).toBeVisible();
+});
+
 /** Asks a question on the given surface and waits for the reply to be whole. */
 async function ask(page: Page, open: Open, reply: string, { media = true } = {}) {
   await mockBackend(page, { stream: replyWith(reply) });
@@ -201,7 +271,7 @@ async function openItem(page: Page, title: string) {
 function serveList(route: Route) {
   return route.fulfill({
     headers: { "Access-Control-Allow-Origin": "*" },
-    json: [PHONE, PARTS, DEMO],
+    json: [PHONE, PARTS, DEMO, SCREENS],
   });
 }
 

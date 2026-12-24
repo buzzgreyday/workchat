@@ -14,7 +14,8 @@ from app.factory import create_app
 from app.routes.chat import get_cv_section
 from app.services.indexing import scan
 from app.services.media import MediaLibrary, load_media, media_section
-from app.services.media.entries import MediaEntry
+from app.services.media import MediaGroup, MediaItem
+from app.services.media.entries import MediaCollection, MediaEntry
 from app.services.media.library import _raw_entries
 
 # The CV itself. The suite's own `RESOURCES_DIR` is a fixture (conftest.py).
@@ -32,6 +33,25 @@ media:
   - {id: gone, file: gone.webp, title: Gone, description: No such file.}
   - {id: phone, file: demo.mp4, poster: phone.webp, title: Again, description: An id used twice.}
   - {id: typo, file: phone.webp, title: Typo, description: A field nobody reads., postr: x.webp}
+  - collection: screens
+    title: On every screen
+    description: The chat where it runs.
+    question: How does it adapt?
+    items:
+      - {id: wide, file: wide.webp, title: Wide, description: On a laptop.}
+      - {id: tall, file: phone.webp, title: Tall, description: On a phone., question: Why so narrow?}
+  - collection: broken
+    title: Half there
+    description: One file is missing.
+    items:
+      - {id: here, file: phone.webp, title: Here, description: Present.}
+      - {id: missing, file: missing.webp, title: Missing, description: Absent.}
+  - collection: clash
+    title: Takes a used id
+    description: Its item is called phone.
+    items:
+      - {id: phone, file: phone.webp, title: Again, description: Taken.}
+      - {id: fresh, file: phone.webp, title: Fresh, description: Free.}
 ---
 Body.
 """
@@ -42,6 +62,7 @@ def resources(tmp_path):
     (tmp_path / "media").mkdir()
     (tmp_path / "media" / "phone.webp").write_bytes(b"a picture")
     (tmp_path / "media" / "demo.mp4").write_bytes(b"0123456789")
+    (tmp_path / "media" / "wide.webp").write_bytes(b"a wide picture")
     (tmp_path / "media" / "unlisted.webp").write_bytes(b"not mentioned")
     (tmp_path / "contact.md").write_text("PRIVATE")
     (tmp_path / "chat.md").write_text(RECORD)
@@ -87,35 +108,62 @@ def test_a_video_needs_a_poster():
 
 
 def test_a_wrong_entry_is_left_out_and_the_rest_kept(library):
-    assert [item.id for item in library.items] == ["phone", "demo"]
+    assert [entry.id for entry in library.listed] == ["phone", "demo", "screens"]
 
 
 def test_an_item_carries_its_record_and_falls_back_to_its_description(library):
-    phone, demo = library.items
+    phone, demo, _screens = library.listed
     assert (phone.kind, phone.record, phone.alt) == ("image", "The chat", "A question answered.")
     assert demo.kind == "video"
     assert demo.poster_url == phone.url
 
 
 def test_a_question_is_offered_only_where_one_was_written(library):
-    phone, demo = library.items
+    phone, demo, _screens = library.listed
     assert (phone.question, demo.question) == ("How does it show code?", None)
 
 
 def test_replacing_a_file_changes_its_address(resources, library):
     (resources / "media" / "phone.webp").write_bytes(b"a newer picture")
-    assert load_media(resources).items[0].url != library.items[0].url
+    assert load_media(resources).listed[0].url != library.listed[0].url
 
 
 def test_media_that_is_not_a_list_costs_only_that_record(resources):
     (resources / "another.md").write_text("---\ntitle: Another\nmedia: phone.webp\n---\n")
-    assert [item.id for item in load_media(resources).items] == ["phone", "demo"]
+    assert [entry.id for entry in load_media(resources).listed] == ["phone", "demo", "screens"]
+
+
+def test_a_collection_holds_its_items_and_lends_them_its_question(library):
+    screens = library.listed[2]
+    assert isinstance(screens, MediaGroup)
+    assert (screens.kind, screens.record) == ("collection", "The chat")
+    assert [(item.id, item.question) for item in screens.items] == [
+        ("wide", "How does it adapt?"),
+        ("tall", "Why so narrow?"),
+    ]
+    assert library.file("wide.webp") is not None
+
+
+def test_a_collection_with_a_file_missing_is_left_out_whole(library):
+    assert "here" not in {item.id for item in _all_items(library)}
+    assert library.file("missing.webp") is None
+
+
+def test_a_collection_of_one_is_refused():
+    with pytest.raises(ValidationError):
+        MediaCollection.model_validate({"collection": "one", "title": "T", "description": "D", "items": [IMAGE]})
+
+
+def test_a_collection_cannot_hold_a_collection():
+    inner = {"collection": "inner", "title": "T", "description": "D", "items": [IMAGE, IMAGE]}
+    with pytest.raises(ValidationError):
+        MediaCollection.model_validate({"collection": "outer", "title": "T", "description": "D", "items": [IMAGE, inner]})
 
 
 def test_every_entry_in_this_repository_loads():
     """The server would leave a wrong one out and go on. Here it is a mistake."""
     written = list(_raw_entries(REAL_RESOURCES))
-    assert len(load_media(REAL_RESOURCES).items) == len(written)
+    assert len(load_media(REAL_RESOURCES).listed) == len(written)
 
 
 def test_the_media_folder_holds_no_records(resources):
@@ -127,9 +175,18 @@ def test_the_media_folder_holds_no_records(resources):
 
 
 def test_the_model_is_told_the_ids_and_never_an_address(library):
-    section = media_section(library.items)
+    section = media_section(library.listed)
     assert '- demo (video, from "The chat"): Demo. In use.' in section
     assert "/media/" not in section
+
+
+def test_a_collection_is_listed_with_its_items_under_it(library):
+    section = media_section(library.listed)
+    assert (
+        '- screens (collection of 2, from "The chat"): On every screen. The chat where it runs.\n'
+        "  - wide (image): Wide. On a laptop.\n"
+        "  - tall (image): Tall. On a phone."
+    ) in section
 
 
 def test_nothing_to_show_says_nothing():
@@ -141,10 +198,10 @@ def test_the_prompt_carries_the_cv_and_then_the_media(library):
     state = SimpleNamespace(cv_knowledge=knowledge, media=library)
     request = SimpleNamespace(app=SimpleNamespace(state=state))
 
-    assert get_cv_section(request) == media_section(library.items)
+    assert get_cv_section(request) == media_section(library.listed)
 
     knowledge.system_prompt_section = "THE CV".strip
-    assert get_cv_section(request) == f"THE CV\n\n{media_section(library.items)}"
+    assert get_cv_section(request) == f"THE CV\n\n{media_section(library.listed)}"
 
 
 # --- over HTTP ----------------------------------------------------------------
@@ -152,7 +209,8 @@ def test_the_prompt_carries_the_cv_and_then_the_media(library):
 
 async def test_the_list_is_open_and_its_addresses_work(browser):
     items = (await browser.get("/media")).json()
-    assert [item["id"] for item in items] == ["phone", "demo"]
+    assert [item["id"] for item in items] == ["phone", "demo", "screens"]
+    assert [item["id"] for item in items[2]["items"]] == ["wide", "tall"]
 
     response = await browser.get(items[0]["url"])
     assert response.content == b"a picture"
@@ -173,3 +231,11 @@ async def test_nothing_else_is_served(browser, name):
     response = await browser.get(f"/media/{name}")
     assert response.status_code == 404
     assert b"PRIVATE" not in response.content
+
+
+def _all_items(library: MediaLibrary) -> list[MediaItem]:
+    """Every item, on its own or in a collection."""
+    found: list[MediaItem] = []
+    for entry in library.listed:
+        found.extend(entry.items if isinstance(entry, MediaGroup) else [entry])
+    return found

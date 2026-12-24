@@ -66,6 +66,21 @@ export function videoLabel(seconds: number | null): string {
   return seconds === null ? "Video" : `Video, ${seconds} seconds`;
 }
 
+/** What a collection holds, as its row says it: "3 pictures · 1 video". */
+export function collectionCount(pictures: number, videos: number): string {
+  const parts = [counted(pictures, "picture"), counted(videos, "video")];
+
+  return parts.filter(Boolean).join(" · ");
+}
+
+function counted(count: number, noun: string): string {
+  if (count === 0) {
+    return "";
+  }
+
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 export function position(place: number, count: number): string {
   return `${place} of ${count}`;
 }

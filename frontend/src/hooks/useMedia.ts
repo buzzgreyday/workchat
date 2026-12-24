@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 
 import { pickMedia } from "@/lib/media";
 import { mediaService } from "@/services/media.service";
-import type { MediaItem } from "@/types/media";
+import type { MediaListed } from "@/types/media";
 
-const NOTHING: MediaItem[] = [];
+const NOTHING: MediaListed[] = [];
 
-/** The items with these ids. Empty until the list arrives, and if it never does. */
-export function useMedia(ids: string[]): MediaItem[] {
+/** What these ids name. Empty until the list arrives, and if it never does. */
+export function useMedia(ids: string[]): MediaListed[] {
   const [all, setAll] = useState(NOTHING);
 
   useEffect(() => {
