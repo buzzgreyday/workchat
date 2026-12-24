@@ -167,7 +167,7 @@ jobs:
       # and a release is the one thing here that writes to the repository.
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The commit that was deployed, not whatever main points at now.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
