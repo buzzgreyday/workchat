@@ -7,27 +7,27 @@ summary: "This chat application itself — a full-stack AI-powered CV assistant 
 media:
   - collection: workchat-in-use
     title: Workchat in use
-    description: On a phone and on a laptop, and a short demo of a question being answered
+    description: On a phone and on a laptop, and a short demo of a question being answered, all on a made-up sample portfolio in the website's setup with other colours
     question: How does the chat fit both a phone and a laptop?
     items:
       - id: workchat-phone
         file: workchat-phone.webp
         title: On a phone
-        description: A question answered with code from GitHub, in a frame of its own
+        description: A question answered with code, in a frame of its own
         question: How does the chat show code from GitHub?
-        alt: "The chat on a phone: a question about rejecting .. in a path, the Python lines that do it from GitHub, and a link to the file"
+        alt: "The chat on a phone, on a made-up portfolio for a Juniper Moss: Python from a fictional repository that drops a buoy reading too warm to be the sea"
       - id: workchat-laptop
         file: workchat-laptop.webp
         title: On a laptop
-        description: Live figures from GitHub, answered as a table
+        description: Figures answered as a table, in the chat's corner window
         question: Where do the chat's GitHub figures come from?
-        alt: "The chat on a laptop: a question about Michael's top five languages on GitHub, answered with a ranked table of their shares"
+        alt: "The chat as a corner window on a made-up portfolio: a fictional engineer's top five languages, answered with a ranked table of made-up shares"
       - id: workchat-demo
         file: workchat-demo.mp4
         poster: workchat-demo.webp
-        seconds: 25
+        seconds: 13
         title: Short demo
-        description: From typing a question to reading the answer, without sound
+        description: From typing a question to reading the answer, on the made-up portfolio, without sound
         question: What happens between asking a question and the answer?
   - id: workchat-architecture
     file: workchat-architecture.webp

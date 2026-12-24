@@ -390,6 +390,15 @@ nobody named has no title or question. A collection with any item wrong is left
 out whole: its count and its title would describe something the visitor does
 not get.
 
+**The chat's own pictures show a made-up owner.** Juniper Moss, the buoys and
+the figures are invented, on a sample portfolio set up as mringdal.com sets up
+the element (`header="none"`, `frame="page"`, `scrollbar="none"`, the same
+parts and ring) in other colours, and fed scripted replies. Captures of the
+live chat were tried first: they showed the owner's real code and GitHub
+figures, which go stale as the repositories move, and a screenshot is not the
+place to publish them. The descriptions say the portfolio is made up, so the
+model does not present it as the owner's.
+
 `services/media` reads them once at startup. The model is given a list of ids,
 titles and descriptions after the CV and before the date, whichever knowledge
 mode is on, and shows some by writing a fence of language `media` with an id a
