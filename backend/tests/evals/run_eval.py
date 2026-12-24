@@ -29,11 +29,14 @@ quietly measure the dev default and label the report accordingly:
   OPENAI_MODEL=gpt-4.1-mini OPENAI_REASONING_EFFORT= docker compose up -d backend
   OPENAI_MODEL=gpt-6-luna OPENAI_REASONING_EFFORT=none docker compose up -d backend
 
-The knowledge mode is the same: CV_KNOWLEDGE=cag on the server measures the
-whole CV in context, on gpt-6-luna unless OPENAI_MODEL names another. The
-report records the mode beside the model, and a failure under it is attributed
-to the model rather than to a search step that did not run.
+The knowledge mode is the same. The server's default, full context, has the
+whole CV in its prompt, on gpt-6-luna unless OPENAI_MODEL names another; a
+failure under it is attributed to the model, since no search step ran.
+CV_KNOWLEDGE=rag measures retrieval. The report records the mode beside the
+model. The three arms full context was chosen on (docs/architecture.md):
 
+  CV_KNOWLEDGE=rag OPENAI_MODEL=gpt-4.1-mini docker compose up -d backend
+  CV_KNOWLEDGE=rag docker compose up -d backend     # gpt-6-luna in dev
   CV_KNOWLEDGE=cag docker compose up -d backend
 
 The label is read from this process's own settings (backend/.env), so it is only

@@ -1,10 +1,13 @@
 """
 Retrieval: the model searches the CV with tools and reads what it opens.
 
-This was the only mode until full-context (`knowledge/cag`) joined it, and it
-is still the default. Everything retrieval-specific lives in this package —
-the search (`search.py`) and the MCP server the model reaches it through
-(`cv_entries.py`) — so switching it off leaves nothing of it running.
+This was the only mode until full context (`knowledge/cag`) joined it and,
+having measured better, replaced it as the default. It stays for a corpus that
+outgrows the context window, or a model without cheap cached input.
+
+Everything retrieval-specific lives in this package — the search (`search.py`)
+and the MCP server the model reaches it through (`cv_entries.py`) — so
+switching it off leaves nothing of it running.
 """
 
 from pathlib import Path

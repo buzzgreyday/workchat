@@ -56,12 +56,12 @@ def test_dev_defaults_to_the_cheap_model():
 PRODUCTION = {"DEV_MODE": "0", "BASE_URL": "https://x.test", "ALLOWED_HOSTS": "https://x.test"}
 
 
-def test_production_defaults_to_the_better_model():
+def test_production_retrieval_defaults_to_the_better_model():
     """
-    The measured choice, and the one a hirer actually gets — nano scored worse
-    on depth questions. A cheaper default must never leak into DEV_MODE=0.
+    Retrieval's measured choice — nano scored worse on depth questions. A
+    cheaper default must never leak into retrieval at DEV_MODE=0.
     """
-    with _env(**PRODUCTION, OPENAI_MODEL=None, OPENAI_REASONING_EFFORT=None) as settings:
+    with _env(**PRODUCTION, CV_KNOWLEDGE="rag", OPENAI_MODEL=None, OPENAI_REASONING_EFFORT=None) as settings:
         assert settings.openai_model == "gpt-4.1-mini"
         # Not a reasoning model: no effort is sent, which it would reject.
         assert settings.openai_reasoning_effort is None
@@ -137,9 +137,13 @@ def test_a_retired_setting_stops_startup_and_says_where_it_went(name):
 
 
 @pytest.mark.parametrize("mode", [{"DEV_MODE": "1"}, PRODUCTION], ids=["dev", "production"])
-def test_knowledge_defaults_to_retrieval(mode):
-    with _env(**mode, CV_KNOWLEDGE=None) as settings:
-        assert settings.cv_knowledge == "rag"
+def test_knowledge_defaults_to_full_context_on_the_long_context_model(mode):
+    """The measured default (docs/architecture.md): what a hirer gets with
+    nothing set, in production as in dev."""
+    with _env(**mode, CV_KNOWLEDGE=None, OPENAI_MODEL=None, OPENAI_REASONING_EFFORT=None) as settings:
+        assert settings.cv_knowledge == "cag"
+        assert settings.openai_model == "gpt-6-luna"
+        assert settings.openai_reasoning_effort == "none"
 
 
 @pytest.mark.parametrize("mode", [{"DEV_MODE": "1"}, PRODUCTION], ids=["dev", "production"])

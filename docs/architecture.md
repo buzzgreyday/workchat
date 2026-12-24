@@ -256,8 +256,8 @@ Two ways, switched by `CV_KNOWLEDGE`, each a package under
 ```
 knowledge/__init__.py   build_knowledge(mode) — the one place that knows both
   ├─ contract.py        CVKnowledge: load(), tool_servers(), system_prompt_section()
-  ├─ rag/               retrieval (default): search tools over the index
-  └─ cag/               full context: every record in the system prompt
+  ├─ rag/               retrieval: search tools over the index
+  └─ cag/               full context (default): every record in the system prompt
 ```
 
 **Retrieval** (`rag`) is everything above: two tools, a search the model
@@ -266,16 +266,17 @@ reads only what it asked for. Its failure is the search that missed — the
 evals exist because the model asked for one word, the record used another,
 and the hirer was told the CV is silent.
 
-**Full context** (`cag`, cache-augmented generation) gives the model every
-record instead: about 57 KB, some fifteen thousand tokens, in the system prompt
+**Full context** (`cag`, cache-augmented generation, the default) gives the
+model every record instead: about 55 KB, some fourteen thousand tokens, in the
+system prompt
 after the prompt itself and before the date. There is no search, so nothing can
 be missed by one, and no CV tools — GitHub's, if configured, are still offered.
 What keeps a long prompt on every call affordable is the provider's prompt
 cache, which keys on an unchanged prefix, so the section is built once at
 startup, in file-name order rather than the filesystem's, and the date that
-changes daily comes after it. It defaults to gpt-6-luna (`CAG_MODEL`), in
+changes daily comes after it. It runs on gpt-6-luna (`CAG_MODEL`), in
 production as in dev: long context at nano's price. Retrieval keeps the
-defaults it had.
+defaults it had — gpt-4.1-mini in production.
 
 A mode contributes to a turn in exactly two places — tool servers for the
 router, a section for the system prompt — and each fills one and leaves the
@@ -285,6 +286,54 @@ server built in code and never learns it is the CV. The two packages do not
 import each other. A turn with no tools at all sends no `tools` and no
 `tool_choice`, both of which OpenAI refuses empty. Chosen at startup and not
 per question: one mode per process is one thing an eval measures.
+
+#### Why full context is the default
+
+Measured, not assumed. Each arm answered the 26 eval questions three times
+(24 December 2026); cost is from the token counts each model call logs, at
+gpt-6-luna's $0.10 / $0.01 cached / $0.50 per million tokens and
+gpt-4.1-mini's $0.40 / $0.10 / $1.60.
+
+| arm | scorer | real mistakes | median / p90 | calls per question | per 1 000 questions |
+|---|---|---|---|---|---|
+| retrieval, gpt-4.1-mini (the previous default) | 75/78 | 3 | 4.9 s / 7.1 s | 2.75 | $2.19 |
+| retrieval, gpt-6-luna | 72/78 | 0 | 3.0 s / 4.5 s | 3.23 | $0.52 |
+| full context, gpt-6-luna | 75/78 | 0 | 1.1 s / 1.5 s | 1.00 | $0.18 |
+
+"Real mistakes" is the scorer's failures read by hand. Mini's three are one
+question — "how long has he been at iEDI?" — answered "about 3 months" for
+about fifteen, every run. Every failure in the two gpt-6-luna arms was a
+correct reply the scorer misread: Redis described as "light" where it wants
+"lightly", "the CV doesn't list Go or Rust", which its list of denials does
+not hold. The middle arm is there to separate the two changes: retrieval on
+the same model was as accurate, so the accuracy is gpt-6-luna's — and the
+speed and cost are the mode's.
+
+Full context is the default because it is the fastest and the cheapest, and
+no less accurate. One model call answers a question that retrieval spends two
+or three on, each resending the conversation. Fourteen thousand tokens on
+every call sounds like the expensive choice, and is not: the prefix never
+changes, so after the first call it is served from the cache at a tenth of the
+input price. Retrieval's prompts are cached too, but they are mostly the
+conversation and the tool results it keeps growing. And the failure the evals
+were built to catch, a search that missed, has no way to happen.
+
+What would change it back:
+
+- **A corpus several times larger.** The section is paid for on every call;
+  at a few hundred thousand tokens the cached rate stops being small, and the
+  context window becomes the limit.
+- **Traffic too sparse to keep the cache warm.** The evals ran back to back,
+  so the prefix was cached nearly every call. A visitor arriving after it has
+  expired pays the full prompt once — about $0.0014 on gpt-6-luna, which is
+  still less than a retrieval answer on mini.
+- **A model without cheap cached input.** Full context's cost is mostly the
+  cached rate; at full input price it would cost about three times
+  retrieval on the same model.
+
+Rerun the three arms before deciding any of these; the eval docstring says how.
+
+#### Reading the corpus
 
 Both read the corpus through `scan()`, which now returns the files as written.
 It lowercased them while search was the only reader, and full context would

@@ -12,7 +12,7 @@ Frontend: Next.js, React, TypeScript, plain CSS (built with Tailwind CSS until O
 Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
 
 ## What it does
-- The chat interface a hiring manager is using right now: questions are answered by an LLM agent that calls retrieval tools (search_entry_index, read_entry_full) over these CV records, rather than a static PDF resume — or, in its full-context mode, has every record in its prompt from the start. It can also read Michael's public GitHub repositories, to show the code and commit history behind something the CV describes, and answer with statistics about his public GitHub activity: languages, repositories and contributions.
+- The chat interface a hiring manager is using right now: questions are answered by an LLM agent that has every one of these CV records in its prompt from the start, rather than a static PDF resume — or, in its retrieval mode, searches them with tools (search_entry_index, read_entry_full). It can also read Michael's public GitHub repositories, to show the code and commit history behind something the CV describes, and answer with statistics about his public GitHub activity: languages, repositories and contributions.
 - Backend: FastAPI serving a streaming chat endpoint, async PostgreSQL access via SQLAlchemy, Alembic-managed schema migrations, and per-hirer JWT access tokens scoped by expiry and query count.
 - Frontend: Next.js/TypeScript chat UI with streamed responses, styled in plain CSS. It began on Tailwind CSS and moved off it in October 2026, to keep button and effect work in readable stylesheets.
 - Guest trial: a visitor without a link can be offered a few questions, earned with an invisible proof-of-work in the browser and limited to one trial per IP address per day. Addresses are never stored, only a keyed hash that is deleted when its day ends.
@@ -46,15 +46,18 @@ Infrastructure: Docker Compose, Caddy reverse proxy with automatic HTTPS.
   interface, not on MCP or the servers behind it, and tool calls in one round
   run concurrently. Which servers run, and every limit on them, is
   configuration rather than code: one file, checked when the server starts.
-- **Two ways to know the CV.** By default the model searches the CV with
-  tools and reads the records it opens (retrieval-augmented generation). One
-  setting switches it to full context instead (cache-augmented generation):
-  every record goes into the system prompt, built once at startup in a fixed
-  order so the provider's prompt cache keeps it, and runs on gpt-6-luna, a
-  cheap long-context model. Retrieval can miss when the model searches for one
-  word and the CV uses another; full context has no search to miss. Each mode
-  is its own package behind one small interface, and the rest of the chat
-  never learns which one is running.
+- **Two ways to know the CV.** By default the model has the whole CV in
+  context (cache-augmented generation): every record goes into the system
+  prompt, built once at startup in a fixed order so the provider's prompt
+  cache keeps it, on gpt-6-luna, a cheap long-context model. One setting
+  switches it to retrieval instead (retrieval-augmented generation), where the
+  model searches the CV with tools and reads the records it opens. Michael
+  chose the default by measurement: on the chat's own evaluation questions,
+  three runs each, full context made no real mistakes, answered in about a
+  second against five for retrieval on the previous model, and cost about a
+  twelfth as much — one model call per question instead of three, with the
+  long prompt served from the cache. Each mode is its own package behind one
+  small interface, and the rest of the chat never learns which one is running.
 - **Bounded cost.** Tool output is resent to the model on every later call, so
   it has a budget: past it, the oldest results are swapped for a one-line note
   and fetched again only if needed. The budget is set per kind of visitor —

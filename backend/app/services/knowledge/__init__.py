@@ -4,8 +4,8 @@ How the chat knows the CV, chosen by `CV_KNOWLEDGE`.
 ```
 knowledge/
 ├── contract.py   CVKnowledge — what the lifespan and the chat route depend on
-├── rag/          retrieval: search tools over the index      CV_KNOWLEDGE=rag (default)
-└── cag/          full context: every record in the prompt    CV_KNOWLEDGE=cag
+├── rag/          retrieval: search tools over the index      CV_KNOWLEDGE=rag
+└── cag/          full context: every record in the prompt    CV_KNOWLEDGE=cag (default)
 ```
 
 This module is the one place that knows both modes exist. The two packages do

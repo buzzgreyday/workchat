@@ -178,8 +178,10 @@ def openai_mock():
 async def model_tools():
     """
     The CV's tools, connected as the lifespan connects them under retrieval,
-    the default mode, and no remote server: a test never reaches the network
-    for a tool.
+    and no remote server: a test never reaches the network for a tool.
+    Retrieval rather than the default full context because it is the mode
+    with tools, and so with more of the turn to exercise; full context is
+    covered by test_knowledge.py and test_startup.py.
 
     A fixture, because the ASGI transport the client drives does not run the
     lifespan, and the route reads the tools the lifespan would have built.

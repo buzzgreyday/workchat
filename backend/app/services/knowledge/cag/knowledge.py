@@ -1,10 +1,10 @@
 """
 Full context: every CV record in the system prompt, kept by the prompt cache.
 
-Cache-augmented generation. The corpus is about 57 KB of markdown — some
-fifteen thousand tokens — which fits a long-context model many times over, so
-rather than give the model tools to find the right record, it is given all of
-them. Retrieval's failure mode is a search that missed: the model asked for
+Cache-augmented generation, and the default mode. The corpus is about 55 KB
+of markdown — some fourteen thousand tokens — which fits a long-context model
+many times over, so rather than give the model tools to find the right record,
+it is given all of them. Retrieval's failure mode is a search that missed: the model asked for
 "server-side", the record said "backend", and the hirer was told the CV is
 silent. Here there is no search to miss.
 
