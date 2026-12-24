@@ -158,6 +158,10 @@ one of these moves that part alone:
 | `--chat-user-bubble-bg`, `--chat-user-bubble-text` | The visitor's questions | `--chat-accent`, `--chat-on-accent` |
 | `--chat-bot-bubble-bg`, `--chat-bot-bubble-text`, `--chat-bot-bubble-border` | The replies | `--chat-panel-alt`, `--chat-text`, `--chat-border` |
 | `--chat-link` | Links in a reply | `--chat-accent` |
+| `--chat-code-bg`, `--chat-code-text` | Code and tables in a reply | `--chat-bg`, `--chat-text` |
+| `--chat-code-comment` | Comments in code; also its folders, buttons and table headings | `--chat-text-muted` |
+| `--chat-code-keyword` | Keywords and types in code | `--chat-link` |
+| `--chat-code-string`, `--chat-code-value` | Strings; numbers and constants | `--chat-link`, its hue turned either way |
 | `--chat-typing` | The dots while a reply is written | `--chat-text-muted` |
 | `--chat-scrollbar` | The transcript's scrollbar: a thin thumb, with no track and no arrows | `--chat-text-muted` |
 | `--chat-fade` | What the conversation fades into as it scrolls behind the box to type in: the colour round the box | `--chat-panel` |
@@ -183,7 +187,8 @@ any other text on the page. To choose, set these on the element too:
 | `--chat-font-message-weight` | The bubbles' weight. | `--chat-font-weight` |
 | `--chat-font-message-size` | The bubbles' size. The input follows it, never below `1rem`. | `1rem` |
 | `--chat-font-input` | The family of the text being typed. | `--chat-font` |
-| `--chat-font-ui` | The small print: the questions-left pill. | `--chat-font` |
+| `--chat-font-ui` | The small print: the questions-left pill, the bar over code. | `--chat-font` |
+| `--chat-font-code` | Code in a reply. | The system's monospace. |
 
 ```css
 workchat-chat {

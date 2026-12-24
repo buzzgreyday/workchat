@@ -16,6 +16,13 @@ updates:
     groups:
       backend:
         patterns: ["*"]
+    ignore:
+      # 2.1 loses an increment in test_concurrent_questions_both_count: five
+      # concurrent questions counted as three, on the shared in-memory SQLite
+      # connection the suite uses. Held at 2.0 (still maintained) until that is
+      # understood, rather than adopted on the way past in a grouped bump.
+      - dependency-name: sqlalchemy
+        versions: [">=2.1"]
 
   - package-ecosystem: npm
     directory: /frontend
@@ -25,6 +32,19 @@ updates:
     groups:
       frontend:
         patterns: ["*"]
+    ignore:
+      # eslint-config-next accepts TypeScript below 6.1 only; npm ci refuses
+      # anything newer, which is how the 16.5.3 group bump failed.
+      - dependency-name: typescript
+        versions: [">=6.1"]
+      # eslint-config-next's import, jsx-a11y and react plugins accept ESLint
+      # 9 at most. Lift this when they do.
+      - dependency-name: eslint
+        versions: [">=10"]
+      # The runtime is Node 22 (.nvmrc, the Dockerfile); types for a newer
+      # Node would type-check calls that do not exist at run time.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

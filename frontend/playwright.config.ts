@@ -63,8 +63,12 @@ export default defineConfig({
     // build. It has to be the relative "/api": with an absolute backend URL
     // every mocked call becomes cross-origin, and the browser would demand a
     // CORS preflight that a fulfilled route does not answer.
+    //
+    // The embed is built first, because view.spec.ts serves `public/embed.js`
+    // to a host page of its own: without this, those tests read whatever an
+    // earlier `test:contract` left behind, or nothing, as in CI.
     command:
-      "npm run build:standalone && node .next/standalone/server.js",
+      "npm run build:embed && npm run build:standalone && node .next/standalone/server.js",
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

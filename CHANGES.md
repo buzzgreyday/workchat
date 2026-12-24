@@ -7,6 +7,42 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.19.0] - 2026-12-24
+
+### Added
+
+- **Code and tables in a reply get a view of their own**, the same on
+  chat.mringdal.com and in the embedded element. Code carries the file it is
+  from, or its language, above it; it is coloured, copies exactly, wraps on
+  request, and folds past 28 lines behind a button rather than in a box that
+  scrolls, which would catch a finger inside a conversation that scrolls
+  too. A long line scrolls sideways inside the frame and never widens the
+  chat. Colouring is highlight.js through lowlight, drawn as a tree rather
+  than HTML, so nothing a quoted repository holds is parsed as markup; it
+  covers eleven languages, named one by one, because every visitor to every
+  page that embeds the chat downloads them. The embed grows from 130 KB to
+  154 KB gzipped for it. The look is in `docs/design.md`.
+- **`--chat-code-*` and `--chat-font-code`** in the element's contract
+  (`EMBED.md`). Each falls back to a variable a host already sets: code's
+  colours are the link's, turned in hue and kept at its lightness, so they
+  read on whatever background the host chose for links, light or dark.
+
+### Changed
+
+- **The OpenAI SDK is on 3.x** (2.52 → 3.74), with FastAPI 0.168, uvicorn
+  0.58 and Alembic 1.20. A live turn with parallel tool calls streamed,
+  counted its tokens and answered correctly before it was taken. Its
+  requests are logged under `httpx2`, which is held at warnings like `httpx`
+  before it, or every model call would print a line.
+- **SQLAlchemy stays on 2.0**, pinned below 2.1, and Dependabot is told so.
+  On 2.1 the test that asks five questions at once counted three, which is a
+  link used past its limit. Whether that is the library or the test's
+  in-memory database is a piece of work of its own, not a dependency bump.
+- Next 16.5, React 19.3. TypeScript, ESLint and Node's types stay on 5, 9
+  and 20, which is what `eslint-config-next` still accepts.
+- CI's actions — checkout, setup-node, setup-uv, build-push and
+  setup-buildx — are on the majors that run on Node 24.
+
 ## [0.18.0] - 2026-12-24
 
 ### Security
