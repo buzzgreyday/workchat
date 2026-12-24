@@ -30,6 +30,11 @@ export default function MediaSlide({ item, showing, opened }: MediaSlideProps) {
  * Plays at once if it is what the visitor pressed, which had a play mark on
  * it, and stops when swiped away. Nothing is fetched for one that is only
  * next to it.
+ *
+ * The one on screen loads its metadata even when it does not play. Without
+ * it, Chrome lays its controls out for a video it knows no size or length of:
+ * reached with the arrows, the bar stopped short of the right edge and read
+ * "0" for "0:00". The first few kilobytes are what it takes.
  */
 function Video({ item, showing, opened }: MediaSlideProps) {
   const video = useRef<HTMLVideoElement>(null);
@@ -42,7 +47,7 @@ function Video({ item, showing, opened }: MediaSlideProps) {
       src={mediaUrl(item.url)}
       poster={stillUrl(item)}
       aria-label={item.alt}
-      preload="none"
+      preload={showing ? "metadata" : "none"}
       controls
       playsInline
       autoPlay={opened}

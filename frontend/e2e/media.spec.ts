@@ -137,6 +137,16 @@ test("a video is fetched only when it is opened", async ({ page }) => {
   await expect.poll(() => asked.some(isVideo)).toBe(true);
 });
 
+test("a video stepped to loads its size, so its controls fit it", async ({ page }) => {
+  await ask(page, openChat, REPLY);
+  await openItem(page, "How it fits together");
+  const video = page.locator(".media-slide video");
+  await expect(video).toHaveAttribute("preload", "none");
+
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(video).toHaveAttribute("preload", "metadata");
+});
+
 test("Escape does not reach the host's page", async ({ page }) => {
   await ask(page, SURFACES.embedded!, REPLY);
   // A page function travels alone, so the listener goes as its own source.
