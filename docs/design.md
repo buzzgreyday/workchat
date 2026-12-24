@@ -140,7 +140,10 @@ taller than one does.
 
 One opens over the whole window, embedded or not: a picture in a narrow dialog
 on somebody else's page would be no bigger than the still. The viewer is the
-page's navy with nothing on it but the item, its words and three buttons. A
+page's navy with nothing on it but the item, its words and three buttons. It
+is painted `--chat-viewer-bg`, the fade by default, and not `--chat-bg`:
+mringdal.com makes that transparent, and the viewer showed the conversation
+through itself. A
 finger swipes, the arrow keys step, Escape closes. Where the record gives the
 item a question, the button between the arrows is that question, word for
 word, so the visitor reads what will be asked before pressing. It puts the

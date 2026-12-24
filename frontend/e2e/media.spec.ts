@@ -175,6 +175,15 @@ test("Escape does not reach the host's page", async ({ page }) => {
   await expect(page.locator("html")).not.toHaveAttribute("data-escaped");
 });
 
+test("the viewer is solid on a host that makes the chat's background transparent", async ({ page }) => {
+  await ask(page, SURFACES.embedded!, REPLY);
+  // As mringdal.com does, laying the chat on its own page.
+  await page.addStyleTag({ content: "workchat-chat { --chat-bg: transparent; --chat-fade: rgb(27, 46, 66); }" });
+  await openItem(page, "On a phone");
+
+  await expect(page.locator(".media-viewer")).toHaveCSS("background-color", "rgb(27, 46, 66)");
+});
+
 test("a reply with only unknown ids shows its words and no frame", async ({ page }) => {
   await ask(page, openChat, "Words.\n\n```media\nnope\n```\n\nMore words.");
   await expect(page.locator(".view")).toHaveCount(0);

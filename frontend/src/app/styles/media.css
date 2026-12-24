@@ -104,7 +104,8 @@
   .media-play::after {
     position: absolute;
     inset: 0;
-    background: var(--chat-bg);
+    /* The fade, which is solid: a host may make --chat-bg transparent. */
+    background: var(--chat-fade);
     clip-path: polygon(39% 29%, 39% 71%, 73% 50%);
     content: "";
   }
@@ -115,7 +116,7 @@
     bottom: 0.25rem;
     padding-inline: 0.3rem;
     border-radius: 0.25rem;
-    background: var(--chat-bg);
+    background: var(--chat-fade);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
     line-height: 1.125rem;
@@ -157,7 +158,7 @@
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
       env(safe-area-inset-left);
     overflow: hidden;
-    background: var(--chat-bg);
+    background: var(--chat-viewer-bg);
     color: var(--chat-text);
     font-size: 1rem;
     line-height: 1.5;
