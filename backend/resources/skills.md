@@ -2,7 +2,7 @@
 title: Skills
 type: skills
 tags: []
-summary: Technical skills derived from experience and projects, working skills with the work that shows each (AI literacy, applying AI and data, analytical and systems thinking, agility, curiosity and lifelong learning, collaboration, technological literacy, customer focus), plus spoken languages and interests.
+summary: Technical skills derived from experience and projects, working skills with the work that shows each (AI literacy, applying AI and data, analytical and systems thinking, agility, curiosity and lifelong learning, collaboration, technological literacy, customer focus, security and privacy by design, testing, written communication, simplification, API design), plus spoken languages and interests.
 ---
 
 <!-- AUTO-GENERATED-SKILLS-START: do not hand-edit below this line, run `python -m app.build_skills` (from backend/) instead -->
@@ -179,6 +179,28 @@ the records give evidence for are listed.
 - **Customer focus** — owns production integrations that customers depend on,
   troubleshoots them when they fail, and ended years of complaints from XL-BYG's
   and Davidsen's customers by finding what the price catalogues were missing.
+- **Security and privacy by design** — in this chat: per-hirer access tokens
+  stored hashed, a conversation history the server signs so a client cannot
+  rewrite it, and guest trials limited by a keyed hash of the IP address under a
+  key that changes daily, so no address is ever stored (see "AI CV Chat
+  Application"). His website's deploys check where a run came from before using
+  secrets (see "Personal Website (mringdal.com)").
+- **Testing and quality** — unit and integration tests at iEDI; end-to-end
+  tests run against the production build rather than a dev server, and contract
+  tests that run the website's suite against the chat's real bundle; evals that
+  measure how often the chat wrongly denies something the CV contains.
+- **Written communication** — writes technical documentation at iEDI, and
+  documents this chat's embed as a public contract, with docs that record why
+  each choice was made and a changelog written for the visitor.
+- **Simplification and maintainability** — the despatch advice redesign left
+  less code than the legacy flow, he is part of consolidating iEDI's
+  customer-specific APIs, and his website's stylesheet shrank from 27 kB to
+  19 kB. Leaving a system simpler than he found it is part of the job to him
+  (see "Development Philosophy").
+- **API and interface design** — REST APIs for exchanging business documents
+  at iEDI, and this chat's web component, whose attributes, event and styling
+  variables are a written public contract, so the chat and the site that embeds
+  it ship without rebuilding each other.
 
 ## Spoken languages
 Danish (native), English (fluent), French (basic)
