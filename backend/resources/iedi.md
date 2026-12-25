@@ -50,7 +50,7 @@ public-sector buyers across Europe and beyond.
 ## What I did
 - Own and troubleshoot a number of distinct production integrations and services — partner API integrations, scheduled cron jobs, and services handling price catalogues, invoices, despatch advices, and other business documents.
 - Make independent decisions on API/service design, and work with the team to streamline development practices and code structure.
-- Have direct contact with stakeholders, including meetings: national and international customers and partners, and colleagues, including the remote developers in London, Amsterdam and Italy he works with from Hellerup, rather than working only from tickets passed on by others.
+- Work from tickets, and also have direct contact with stakeholders, including meetings: national and international customers and partners, and colleagues, including the remote developers in London, Amsterdam and Italy he works with from Hellerup.
 - Designed and built REST APIs for exchanging high priority business documents, integrating with ERP systems and international e-invoicing.
 - Fixed a number of critical design flaws — for example, despatch advices were sometimes not delivered, or delivered with erroneous content. The redesigned flow relies on the supplier's packing slip instead of warehouse picks, resulting in no errors, leaner code, and a simpler lifecycle.
 - Worked across relational and non-relational databases — SQL and MongoDB.
