@@ -7,6 +7,27 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.20.1] - 2026-12-25
+
+### Changed
+
+- **The CV's development philosophy is Clean Code and iterative work**,
+  with loosely coupled code as the priority. SOLID, KISS and DRY are gone
+  from it: they were how the record framed his design, not how he works.
+  It now says he plans the basic structure rather than everything up front,
+  builds in small chunks, and works the same way with AI, which reviews each
+  key piece of functionality before peer review does.
+- **The iEDI record says Claude Code has been used there since 1 December
+  2026**, and that he works directly with customers, partners and colleagues
+  abroad, in meetings too, not only from tickets.
+
+### Added
+
+- **A case for the price catalogue discounts at iEDI.** Years of customer
+  complaints turned out to be discount types the flows never had. The
+  customers are not named: the repository is public, and the other iEDI
+  cases name none either.
+
 ## [0.20.0] - 2026-12-24
 
 ### Added
