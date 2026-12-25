@@ -31,6 +31,7 @@ summary: Technical skills derived from experience and projects, plus spoken lang
 - **claude-code** — Software Developer @ iEDI
   - Scope: Used for development at iEDI since 1 December 2026.
 - **code-review** — Software Developer @ iEDI
+- **communication** — Software Developer @ iEDI
 - **cron** — Software Developer @ iEDI
 - **cryptography** — Freelance Software Developer @ Constellation Network
 - **databases** — Software Developer @ iEDI
@@ -65,6 +66,7 @@ summary: Technical skills derived from experience and projects, plus spoken lang
 - **service-integration** — Software Developer @ iEDI
 - **solution-ownership** — Software Developer @ iEDI
 - **sql** — Software Developer @ iEDI
+- **stakeholder-management** — Software Developer @ iEDI
 - **system-design** — Software Developer @ iEDI
 - **technical-debt** — Software Developer @ iEDI
 - **troubleshooting** — Software Developer @ iEDI
