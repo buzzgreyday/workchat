@@ -25,8 +25,11 @@ summary: Technical skills derived from experience and projects, plus spoken lang
 - **javascript** — Blockchain Wallet Modification, Software Developer @ iEDI
   - Scope: A small part of the work at iEDI; his professional focus there is backend Python.
 - **testing** — AI CV Chat Application, Software Developer @ iEDI
+- **ai-assisted-development** — Software Developer @ iEDI
 - **architecture** — Software Developer @ iEDI
 - **backend-engineer** — Software Developer @ iEDI
+- **claude-code** — Software Developer @ iEDI
+  - Scope: Used for development at iEDI since 1 December 2026.
 - **code-review** — Software Developer @ iEDI
 - **cron** — Software Developer @ iEDI
 - **cryptography** — Freelance Software Developer @ Constellation Network

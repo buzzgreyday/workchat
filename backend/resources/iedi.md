@@ -1,7 +1,7 @@
 ---
 title: Software Developer @ iEDI
 type: experience
-tags: [backend, backend-developer, backend-engineer, software-developer, software-engineer, python, fastapi, pyramid, pydantic, pika, rabbitmq, message-queues, lxml, xml, pandas, mongodb, nosql, javascript, api-development, rest-api, erp, e-invoicing, databases, sql, ci-cd, github-actions, code-review, docker, kubernetes, rancher, nomad, testing, github, integrations, cron, monolith, distributed-systems, architecture, service-integration, refactoring, technical-debt, legacy-code, troubleshooting, production-support, solution-ownership, system-design]
+tags: [backend, backend-developer, backend-engineer, software-developer, software-engineer, python, fastapi, pyramid, pydantic, pika, rabbitmq, message-queues, lxml, xml, pandas, mongodb, nosql, javascript, api-development, rest-api, erp, e-invoicing, databases, sql, ci-cd, github-actions, code-review, docker, kubernetes, rancher, nomad, testing, github, integrations, cron, monolith, distributed-systems, architecture, service-integration, refactoring, technical-debt, legacy-code, troubleshooting, production-support, solution-ownership, system-design, claude-code, ai-assisted-development]
 dates: "September 2025 - present"
 summary: "Software Developer / Backend Engineer at iEDI (Denmark, on-premise) - owns and troubleshoots production integrations and services (partner APIs, cron jobs, price-catalogue/invoice/despatch advice/document flows), makes independent design decisions, and helps shape team development practices. Daily stack is Python with FastAPI and Pyramid, Pydantic, Pika/RabbitMQ, lxml, Pandas, MongoDB and SQL, shipped via GitHub Actions and peer-reviewed pull requests onto Kubernetes (Rancher), now migrating to HashiCorp Nomad. ARCHITECTURE: not microservices — the main engine is a monolith, surrounded by a large set of customer-tailored RESTful APIs and services that the team is working to consolidate. IN PRODUCTION BUT INTERNAL: proprietary employer code, not publicly viewable or installable."
 skill_notes:
@@ -9,6 +9,7 @@ skill_notes:
   rancher: "The cluster management UI through which he works with Kubernetes at iEDI."
   javascript: "A small part of the work at iEDI; his professional focus there is backend Python."
   distributed-systems: "Many RESTful APIs deployed in Kubernetes and now migrating to Nomad, around a monolithic central engine. Some of those services use RabbitMQ; it is not the backbone of the estate."
+  claude-code: "Used for development at iEDI since 1 December 2026."
   monolith: "iEDI's main engine is a monolith, surrounded by customer-tailored REST APIs the team is working to consolidate."
 ---
 
@@ -29,6 +30,7 @@ Running in production at iEDI, but internal: this is proprietary employer code, 
 - Built CI/CD pipelines with GitHub Actions.
 - Deployed Docker services in Kubernetes, managed through Rancher.
 - Migrated Kubernetes services to a new HashiCorp Nomad environment.
+- Started using Claude Code for development at iEDI on 1 December 2026.
 
 ## Stack
 Python throughout, with FastAPI and Pyramid for services and Pydantic for
@@ -36,7 +38,8 @@ validation. Pika for RabbitMQ message queues where services use them, lxml for t
 underpins the e-invoicing and business-document flows, and Pandas for data
 handling. MongoDB alongside SQL. Some JavaScript, though the work here is
 predominantly backend Python. CI/CD runs on GitHub Actions, with peer
-review on every pull request.
+review on every pull request. Since 1 December 2026 development has also been
+done with Claude Code.
 
 ## Architecture: a monolith, not microservices
 The main engine is a monolith. Around it sits a large set of RESTful APIs and
