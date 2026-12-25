@@ -2,7 +2,7 @@
 title: Skills
 type: skills
 tags: []
-summary: Technical skills derived from experience and projects, working skills with the work that shows each (AI literacy, applying AI and data, analytical and systems thinking, agility, curiosity and lifelong learning, collaboration, technological literacy, customer focus, security and privacy by design, testing, written communication, simplification, API design), plus spoken languages and interests.
+summary: Technical skills derived from experience and projects, working skills with the work that shows each (AI literacy, applying AI and data, analytical and systems thinking, agility, curiosity and lifelong learning, collaboration, technological literacy, customer focus, security and privacy by design, testing, communication, simplification, API design, initiative and ownership, EDI and e-invoicing domain knowledge, working with unfamiliar code and data), plus spoken languages and interests.
 ---
 
 <!-- AUTO-GENERATED-SKILLS-START: do not hand-edit below this line, run `python -m app.build_skills` (from backend/) instead -->
@@ -189,9 +189,12 @@ the records give evidence for are listed.
   tests run against the production build rather than a dev server, and contract
   tests that run the website's suite against the chat's real bundle; evals that
   measure how often the chat wrongly denies something the CV contains.
-- **Written communication** — writes technical documentation at iEDI, and
-  documents this chat's embed as a public contract, with docs that record why
-  each choice was made and a changelog written for the visitor.
+- **Communication, written and spoken** — has direct contact with national
+  and international customers and partners, including meetings, and works with
+  remote developers in London, Amsterdam and Italy (see "Software Developer @
+  iEDI"). Writes technical documentation at iEDI, and documents this chat's
+  embed as a public contract, with docs that record why each choice was made
+  and a changelog written for the visitor.
 - **Simplification and maintainability** — the despatch advice redesign left
   less code than the legacy flow, he is part of consolidating iEDI's
   customer-specific APIs, and his website's stylesheet shrank from 27 kB to
@@ -201,6 +204,21 @@ the records give evidence for are listed.
   at iEDI, and this chat's web component, whose attributes, event and styling
   variables are a written public contract, so the chat and the site that embeds
   it ship without rebuilding each other.
+- **Initiative and ownership** — found that years of complaints about XL-BYG's
+  and Davidsen's price catalogues came from missing discount types, a gap
+  nobody had identified (see "Case: Price Catalogue Discounts for XL-BYG and
+  Davidsen"); rebuilt the despatch advice flow as his own call rather than a
+  ticket handed to him with the answer attached; and prototyped observability
+  for iEDI's stack on his own initiative (see "Tracing and Distributed
+  Logging").
+- **Domain knowledge: EDI and e-invoicing** — owns production flows for price
+  catalogues, invoices, despatch advices and other business documents, and
+  built REST APIs that exchange them with ERP systems and international
+  e-invoicing (see "Software Developer @ iEDI").
+- **Working with unfamiliar code and data** — most of his iEDI work is on code
+  that predates him: reading it, refactoring it and reducing its technical debt.
+  Told which fields each new discount needs, he found where they live among the
+  many tables of the ASPECT4 ERP with SQL.
 
 ## Spoken languages
 Danish (native), English (fluent), French (basic)
