@@ -7,6 +7,18 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.20.3] - 2026-12-25
+
+### Added
+
+- **The skills record lists working skills, each with the work that shows
+  it**: AI literacy, analytical thinking, collaboration, security, testing,
+  written communication and others. A bare list of traits proves nothing to
+  a hirer, and the chat could not back one up. They sit below the generated
+  list rather than as tags, which would have filed collaboration under
+  Technical Skills. Creative thinking, leadership and resilience are left
+  out until a record gives an example of them.
+
 ## [0.20.2] - 2026-12-25
 
 ### Added
