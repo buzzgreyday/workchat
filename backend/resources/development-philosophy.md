@@ -2,7 +2,7 @@
 title: Development Philosophy
 type: philosophy
 tags: [development-philosophy, philosophy, professional-profile, theories, methodologies, preferences, clean-code, loose-coupling, yagni, waterfall, iterative-development, ai-assisted-development, code-quality, maintainability, readability, pragmatism, software-design]
-summary: "How Michael approaches writing software - Clean Code as the baseline, loosely coupled code as the priority, and YAGNI applied pragmatically rather than dogmatically. He works iteratively in small chunks: plan the basic structure and functionality, not everything up front, and the same goes when he works with AI. He rejects the waterfall model and holds that design should evolve organically, iteration by iteration. He is also candid about the limits of his own experience, and treats leaving a system simpler than he found it as part of the job."
+summary: "How Michael approaches writing software - Clean Code as the baseline, loosely coupled code as the priority, and YAGNI applied pragmatically rather than dogmatically. He works iteratively in small chunks: plan the basic structure and functionality, not everything up front, and the same goes when he works with AI, which also assists in reviewing each key piece of functionality once it is implemented. He rejects the waterfall model and holds that design should evolve organically, iteration by iteration. He is also candid about the limits of his own experience, and treats leaving a system simpler than he found it as part of the job."
 ---
 
 ## Principles
@@ -23,6 +23,11 @@ The same applies when I work with AI. I don't hand an assistant the whole
 system in one go: I settle the basic structure first, then ask for one small,
 reviewable chunk at a time, read it, and steer the next step from what came
 back.
+
+Review follows the same rhythm. Once a key piece of functionality is
+implemented, I have the AI assist in reviewing it, while the change is still
+small enough to reason about. That is a step before the peer review, not a
+replacement for it.
 
 ## Against waterfall
 I don't believe in the waterfall development model — it simply isn't viable for
