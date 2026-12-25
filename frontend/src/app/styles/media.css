@@ -1,0 +1,282 @@
+/* Pictures and videos in a reply (components/view/MediaView), and the viewer
+   one opens in. The list asks the chat's container for its size, as the rest
+   does; the viewer is over the whole window, and asks that. */
+@layer components {
+  .media-list > li + li {
+    border-top: 1px solid var(--chat-border);
+  }
+
+  .media-row {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    width: 100%;
+    padding: 0.625rem;
+    text-align: start;
+    cursor: pointer;
+    transition: var(--motion-colors);
+  }
+
+  @media (hover: hover) {
+    .media-row:hover {
+      background: color-mix(in oklab, var(--chat-code-text) 8%, transparent);
+    }
+  }
+
+  .media-row:focus-visible {
+    outline: 2px solid var(--chat-link);
+    outline-offset: -2px;
+  }
+
+  /* Sized here, not by the file, so nothing moves when it arrives. */
+  .media-thumbnail {
+    position: relative;
+    flex-shrink: 0;
+    width: 6.5rem;
+    aspect-ratio: 3 / 2;
+    overflow: hidden;
+    border: 1px solid var(--chat-border);
+    border-radius: calc(var(--radius) * 0.7);
+    background: var(--chat-panel-alt);
+  }
+
+  .media-thumbnail img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  @container (width >= 40rem) {
+    .media-thumbnail,
+    .media-stack {
+      width: 9rem;
+    }
+  }
+
+  /* A collection: its first stills one behind another, the back ones peeking
+     out above. The room they peek into is kept, so the row is no taller than
+     an item's would be with its margin. */
+  .media-stack {
+    position: relative;
+    flex-shrink: 0;
+    width: 6.5rem;
+    aspect-ratio: 3 / 2;
+    margin-top: 0.75rem;
+    isolation: isolate;
+  }
+
+  .media-stack > .media-thumbnail {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    box-shadow: var(--shadow-small);
+    transform-origin: top center;
+  }
+
+  .media-stack > [data-depth="1"] {
+    translate: 0 -0.375rem;
+    scale: 0.92;
+  }
+
+  .media-stack > [data-depth="2"] {
+    translate: 0 -0.75rem;
+    scale: 0.84;
+  }
+
+  .media-stack > [data-depth="1"] img,
+  .media-stack > [data-depth="2"] img {
+    opacity: 0.6;
+  }
+
+  /* The play mark: a disc, with a triangle cut from a second one on top. */
+  .media-play {
+    position: absolute;
+    inset: 0;
+    width: 2rem;
+    height: 2rem;
+    margin: auto;
+    border-radius: 50%;
+    background: var(--chat-text);
+    box-shadow: var(--shadow-small);
+  }
+
+  .media-play::after {
+    position: absolute;
+    inset: 0;
+    /* The fade, which is solid: a host may make --chat-bg transparent. */
+    background: var(--chat-fade);
+    clip-path: polygon(39% 29%, 39% 71%, 73% 50%);
+    content: "";
+  }
+
+  .media-length {
+    position: absolute;
+    right: 0.25rem;
+    bottom: 0.25rem;
+    padding-inline: 0.3rem;
+    border-radius: 0.25rem;
+    background: var(--chat-fade);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.125rem;
+  }
+
+  .media-text {
+    min-width: 0;
+  }
+
+  .media-title {
+    display: block;
+    font-weight: 600;
+  }
+
+  .media-description {
+    display: block;
+    color: var(--chat-code-comment);
+    font-size: 0.875em;
+    line-height: 1.45;
+  }
+
+  .media-count {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--chat-text-muted);
+    font-size: 0.8125em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Only when open: a rule for every <dialog> would undo the browser's own
+     that keeps a closed one hidden. */
+  .media-viewer[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    overflow: hidden;
+    background: var(--chat-viewer-bg);
+    color: var(--chat-text);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .media-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    max-width: 40rem;
+    margin-inline: auto;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .media-viewer > .media-bar:first-child {
+    max-width: none;
+  }
+
+  .media-position {
+    padding-inline-start: 0.5rem;
+    color: var(--chat-text-muted);
+    font-size: 0.875rem;
+  }
+
+  .media-button {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    transition: var(--motion-colors);
+  }
+
+  .media-button[aria-disabled="true"] {
+    cursor: default;
+    opacity: 0.3;
+  }
+
+  /* The question itself, which may take two lines. */
+  .media-ask {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    max-width: 20rem;
+    min-height: 2.75rem;
+    margin-inline: auto;
+    padding: 0.375rem 0.875rem;
+    line-height: 1.3;
+    text-align: start;
+    text-wrap: balance;
+    border: 1px solid var(--chat-border);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    transition: var(--motion-colors);
+  }
+
+  @media (hover: hover) {
+    .media-button:not([aria-disabled="true"]):hover,
+    .media-ask:hover {
+      background: color-mix(in oklab, var(--chat-text) 8%, transparent);
+    }
+  }
+
+  .media-button:focus-visible,
+  .media-ask:focus-visible {
+    outline: 2px solid var(--chat-link);
+    outline-offset: -2px;
+  }
+
+  .media-strip {
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .media-strip {
+      scroll-behavior: smooth;
+    }
+  }
+
+  .media-slide {
+    display: grid;
+    flex: 0 0 100%;
+    grid-template: 100% / 100%;
+    place-items: center;
+    min-width: 0;
+    padding-inline: 0.75rem;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  /* As large as the space, whole, and never blown up past its own size. The
+     hairline marks the edge of a screenshot as dark as the page around it. */
+  .media-slide > :is(img, video) {
+    max-width: 100%;
+    max-height: 100%;
+    border: 1px solid var(--chat-border);
+    border-radius: var(--radius);
+  }
+
+  .media-caption {
+    width: 100%;
+    max-width: 40rem;
+    margin-inline: auto;
+    padding: 0.875rem 1.25rem 0.25rem;
+  }
+
+  .media-record {
+    color: var(--chat-text-muted);
+    font-size: 0.875rem;
+  }
+}

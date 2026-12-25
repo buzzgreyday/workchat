@@ -7,6 +7,118 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.20.4] - 2026-12-25
+
+### Added
+
+- **Three more working skills**: initiative and ownership, domain knowledge
+  in EDI and e-invoicing, and working with unfamiliar code and data. The
+  evidence for each was already in the records, spread across cases, where
+  a hirer asking about one of them would not find it in one place.
+
+### Changed
+
+- **Written communication is communication, written and spoken**, now that
+  the iEDI record says he meets customers, partners and remote colleagues.
+
+## [0.20.3] - 2026-12-25
+
+### Added
+
+- **The skills record lists working skills, each with the work that shows
+  it**: AI literacy, analytical thinking, collaboration, security, testing,
+  written communication and others. A bare list of traits proves nothing to
+  a hirer, and the chat could not back one up. They sit below the generated
+  list rather than as tags, which would have filed collaboration under
+  Technical Skills. Creative thinking, leadership and resilience are left
+  out until a record gives an example of them.
+
+## [0.20.2] - 2026-12-25
+
+### Added
+
+- **The iEDI record describes the company**, from its own websites: what
+  it sells, the formats and protocols it handles, the industries it serves.
+  A hirer asking what iEDI does got nothing before. It is marked as context
+  for the role, not as his work, and it adds no skills: a company offering
+  Peppol does not mean he has worked with it. Marketing figures are left out,
+  since the bot would repeat them as fact.
+
+### Changed
+
+- **The price catalogue case names XL-BYG, Davidsen and STARK.** 0.20.1 left
+  them out; iEDI names them on its own site.
+- **The iEDI record says he works on-site in Hellerup**, from tickets as well
+  as directly with national and international customers and partners, and
+  with remote developers in London, Amsterdam and Italy. The career goals say
+  he has gone beyond executing tickets, not left them behind.
+
+## [0.20.1] - 2026-12-25
+
+### Changed
+
+- **The CV's development philosophy is Clean Code and iterative work**,
+  with loosely coupled code as the priority. SOLID, KISS and DRY are gone
+  from it: they were how the record framed his design, not how he works.
+  It now says he plans the basic structure rather than everything up front,
+  builds in small chunks, and works the same way with AI, which reviews each
+  key piece of functionality before peer review does.
+- **The iEDI record says Claude Code has been used there since 1 December
+  2026**, and that he works directly with customers, partners and colleagues
+  abroad, in meetings too, not only from tickets.
+
+### Added
+
+- **A case for the price catalogue discounts at iEDI.** Years of customer
+  complaints turned out to be discount types the flows never had. The
+  customers are not named: the repository is public, and the other iEDI
+  cases name none either.
+
+## [0.20.0] - 2026-12-24
+
+### Added
+
+- **A reply can show the CV's pictures and short videos.** The model names
+  them by id in a fence and never writes an address, so it cannot send a
+  visitor to a file nobody put here. Each opens full screen, swiped or
+  stepped with the arrows. The viewer offers the question written with the
+  picture, word for word, and puts it in the composer unsent: a question the
+  model made up could be about something the picture is not of, and a
+  generic "Tell me more" was tried and dropped.
+- **Media on one topic can be a collection**, shown as one row, a stack of
+  stills with a count, which opens on all of them. Without one, a CV with
+  twenty pictures would have the model pick three almost at random.
+- **The chat's own record shows Workchat in use**: a phone, a laptop, a
+  collection, the viewer and a short demo. They show a made-up owner and
+  scripted replies, on a page set up as mringdal.com sets up the element, in
+  a light palette. Captures of the live chat showed the real owner's code and
+  figures, which go stale and do not belong in a screenshot.
+- `--chat-viewer-bg`, for what is behind a picture opened full screen. It
+  defaults to `--chat-fade`, which is solid.
+
+### Fixed
+
+- **The viewer is solid on mringdal.com.** It was painted `--chat-bg`, which
+  the site makes transparent, so the conversation showed through the picture;
+  the play mark and the length pill had the same fault.
+
+### Security
+
+- **A record's media are in a file beside it**, `<record>.media.yaml`, not in
+  its frontmatter, which is CV text: the model would have read the made-up
+  owner's work as the real one's. A media file is served only if, resolved,
+  it is still in the media folder, so a symlink cannot lead out of it.
+
+## [0.19.1] - 2026-12-24
+
+### Fixed
+
+- **Quoted code says which file it is from.** The view above code shows the
+  path a fence gives after its language, and the model was giving the
+  language alone, so the first quote in production came out under "Python".
+  The note it reads with each file it opens from GitHub now asks for
+  ```python backend/app/main.py, and it writes it.
+
 ## [0.19.0] - 2026-12-24
 
 ### Added

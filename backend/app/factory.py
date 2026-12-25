@@ -5,6 +5,7 @@ Separate from `main.py` so that importing the factory does not build an app —
 and therefore does not read the environment. `main.py` is the ASGI entrypoint
 and does build one; a test imports this module instead and builds its own.
 """
+import asyncio
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -22,9 +23,11 @@ from app.routes.admin import router as admin_router
 from app.routes.auth import router as auth_router
 from app.routes.chat import router as chat_router
 from app.routes.health import router as health_router
+from app.routes.media import router as media_router
 from app.routes.session import router as session_router
 from app.services.chat import ModelTools
 from app.services.knowledge import build_knowledge
+from app.services.media import load_media
 from app.services.tools import ToolRouter, load_tool_servers, open_tool_router, unknown_tool_mentions
 
 
@@ -43,6 +46,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await knowledge.load()
     logger.info("Knowing the CV by mode", extra={"mode": knowledge.mode, "model": settings.openai_model})
     app.state.cv_knowledge = knowledge
+    app.state.media = await asyncio.to_thread(load_media, settings.resources_dir)
     # After the corpus, which the CV's tools, when the mode has any, are built
     # from. An optional server that does not answer is left out; a required
     # one failing stops startup.
@@ -129,5 +133,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(session_router)
     app.include_router(chat_router)
+    app.include_router(media_router)
     app.include_router(admin_router)
     return app

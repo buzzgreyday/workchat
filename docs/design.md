@@ -124,6 +124,32 @@ in `components/view/ViewFrame.tsx`; the frame knows nothing about what it holds.
 | Colours | Five: cream, sage for comments, the accent for keywords, and the accent's hue turned to a green for strings and a violet for values, at the accent's own lightness, so they read wherever it does. A host's own accent turns the same way, on a light page too. |
 | Size | 0.8 of the message, never under 13px. |
 
+### Pictures and videos in a reply
+
+The same frame, with a row for each: a still, a title in cream and a sentence
+in sage. What it shows is written beside it rather than under a tap, so a
+visitor knows what a tap is worth. A play mark and the length tell a video from
+a picture. Every still has a hairline, since a screenshot of the chat is the
+same navy as what is round it.
+
+A collection is one row: its first three stills stacked like cards, the front
+one whole and the others peeking out above it, dimmed, and a count under the
+words ("2 pictures · 1 video"). The stack has no play mark, since pressing it
+opens a picture as often as a video. Twenty pictures on a topic make a reply no
+taller than one does.
+
+One opens over the whole window, embedded or not: a picture in a narrow dialog
+on somebody else's page would be no bigger than the still. The viewer is the
+page's navy with nothing on it but the item, its words and three buttons. It
+is painted `--chat-viewer-bg`, the fade by default, and not `--chat-bg`:
+mringdal.com makes that transparent, and the viewer showed the conversation
+through itself. A
+finger swipes, the arrow keys step, Escape closes. Where the record gives the
+item a question, the button between the arrows is that question, word for
+word, so the visitor reads what will be asked before pressing. It puts the
+question in the composer and leaves the sending to the visitor, whose questions
+are counted. It is not coral: the picture is what the viewer is for.
+
 Layout on chat.mringdal.com: a full-width top bar, the content edge to edge
 with a centred reading column, and a slim footer with the profile links — all
 the one navy, with no lines between them, as mringdal.com draws its own page.
