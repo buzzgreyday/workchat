@@ -7,6 +7,26 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.20.2] - 2026-12-25
+
+### Added
+
+- **The iEDI record describes the company**, from its own websites: what
+  it sells, the formats and protocols it handles, the industries it serves.
+  A hirer asking what iEDI does got nothing before. It is marked as context
+  for the role, not as his work, and it adds no skills: a company offering
+  Peppol does not mean he has worked with it. Marketing figures are left out,
+  since the bot would repeat them as fact.
+
+### Changed
+
+- **The price catalogue case names XL-BYG, Davidsen and STARK.** 0.20.1 left
+  them out; iEDI names them on its own site.
+- **The iEDI record says he works on-site in Hellerup**, from tickets as well
+  as directly with national and international customers and partners, and
+  with remote developers in London, Amsterdam and Italy. The career goals say
+  he has gone beyond executing tickets, not left them behind.
+
 ## [0.20.1] - 2026-12-25
 
 ### Changed
