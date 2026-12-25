@@ -7,6 +7,20 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.20.4] - 2026-12-25
+
+### Added
+
+- **Three more working skills**: initiative and ownership, domain knowledge
+  in EDI and e-invoicing, and working with unfamiliar code and data. The
+  evidence for each was already in the records, spread across cases, where
+  a hirer asking about one of them would not find it in one place.
+
+### Changed
+
+- **Written communication is communication, written and spoken**, now that
+  the iEDI record says he meets customers, partners and remote colleagues.
+
 ## [0.20.3] - 2026-12-25
 
 ### Added
