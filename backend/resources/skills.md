@@ -2,7 +2,7 @@
 title: Skills
 type: skills
 tags: []
-summary: Technical skills derived from experience and projects, plus spoken languages and interests.
+summary: Technical skills derived from experience and projects, working skills with the work that shows each (AI literacy, applying AI and data, analytical and systems thinking, agility, curiosity and lifelong learning, collaboration, technological literacy, customer focus), plus spoken languages and interests.
 ---
 
 <!-- AUTO-GENERATED-SKILLS-START: do not hand-edit below this line, run `python -m app.build_skills` (from backend/) instead -->
@@ -143,6 +143,42 @@ summary: Technical skills derived from experience and projects, plus spoken lang
 - **web3** — Blockchain Wallet Modification
 
 <!-- AUTO-GENERATED-SKILLS-END -->
+
+## Working skills
+Skills beyond the technical list, each with the work that shows it. Only skills
+the records give evidence for are listed.
+
+- **AI literacy** — uses Claude Code for development at iEDI, and works with AI
+  the way he works anyway: settle the structure first, then one small,
+  reviewable chunk at a time, with AI assisting review once a key piece of
+  functionality is in (see "Development Philosophy").
+- **Applying AI, automation and data** — built and runs an LLM application
+  end to end, and chose between retrieval and full-context knowledge on measured
+  accuracy, latency and cost (see "AI CV Chat Application"). At iEDI he had AI
+  write the checks that compared calculated discount prices with real order data
+  (see "Case: Price Catalogue Discounts for XL-BYG and Davidsen").
+- **Analytical and systems thinking** — traced unreliable despatch advices to
+  the choice of source data and rebuilt the flow on the right one (see "Case:
+  Fixing and Simplifying the Despatch Advice Flow"), and traced years of
+  customer complaints to discount types nobody had identified as missing.
+  Behind both is a Master's degree in philosophy (see "Bio").
+- **Agility and flexibility** — came to software from philosophy, and at a
+  small company covers a wide range of backend work, from partner integrations
+  to the migration from Kubernetes to Nomad (see "Case: Migrating Kubernetes
+  Services to Nomad").
+- **Curiosity and lifelong learning** — more than ten years of hobby
+  programming before the paid job title, Coursera courses (see "Courses"),
+  a self-initiated observability prototype (see "Tracing and Distributed
+  Logging"), and a move into frontend and architecture with this chat.
+- **Collaboration** — works from tickets and directly with national and
+  international customers and partners, and with remote developers in London,
+  Amsterdam and Italy; peer-reviews pull requests, and is part of the team
+  consolidating iEDI's customer-specific APIs (see "Software Developer @ iEDI").
+- **Technological literacy** — the technical list above, with depth per entry
+  in "Frameworks and Tools".
+- **Customer focus** — owns production integrations that customers depend on,
+  troubleshoots them when they fail, and ended years of complaints from XL-BYG's
+  and Davidsen's customers by finding what the price catalogues were missing.
 
 ## Spoken languages
 Danish (native), English (fluent), French (basic)
