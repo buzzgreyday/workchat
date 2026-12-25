@@ -9,7 +9,7 @@ skill_notes:
   rancher: "The cluster management UI through which he works with Kubernetes at iEDI."
   javascript: "A small part of the work at iEDI; his professional focus there is backend Python."
   distributed-systems: "Many RESTful APIs deployed in Kubernetes and now migrating to Nomad, around a monolithic central engine. Some of those services use RabbitMQ; it is not the backbone of the estate."
-  claude-code: "Used for development at iEDI since 1 December 2026."
+  claude-code: "Used for development at iEDI since 1 December 2026, including AI-assisted review once a key piece of functionality is implemented."
   monolith: "iEDI's main engine is a monolith, surrounded by customer-tailored REST APIs the team is working to consolidate."
 ---
 
@@ -30,7 +30,7 @@ Running in production at iEDI, but internal: this is proprietary employer code, 
 - Built CI/CD pipelines with GitHub Actions.
 - Deployed Docker services in Kubernetes, managed through Rancher.
 - Migrated Kubernetes services to a new HashiCorp Nomad environment.
-- Started using Claude Code for development at iEDI on 1 December 2026.
+- Started using Claude Code for development at iEDI on 1 December 2026, including AI-assisted code review once a key piece of functionality is implemented.
 
 ## Stack
 Python throughout, with FastAPI and Pyramid for services and Pydantic for
@@ -39,7 +39,8 @@ underpins the e-invoicing and business-document flows, and Pandas for data
 handling. MongoDB alongside SQL. Some JavaScript, though the work here is
 predominantly backend Python. CI/CD runs on GitHub Actions, with peer
 review on every pull request. Since 1 December 2026 development has also been
-done with Claude Code.
+done with Claude Code. Once a key piece of functionality is implemented, the AI
+assists in reviewing it, as a step before the peer review rather than in place of it.
 
 ## Architecture: a monolith, not microservices
 The main engine is a monolith. Around it sits a large set of RESTful APIs and
