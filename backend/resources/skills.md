@@ -42,6 +42,7 @@ summary: Technical skills derived from experience and projects, plus spoken lang
 - **erp** — Software Developer @ iEDI
 - **freelance** — Freelance Software Developer @ Constellation Network
 - **integrations** — Software Developer @ iEDI
+- **international-collaboration** — Software Developer @ iEDI
 - **kubernetes** — Software Developer @ iEDI
   - Scope: Created and managed services, ingress, and deployments through Rancher; did not author raw manifests/Helm charts or design cluster architecture from scratch.
 - **legacy-code** — Software Developer @ iEDI
