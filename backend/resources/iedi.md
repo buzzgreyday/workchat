@@ -23,7 +23,10 @@ Running in production at iEDI, but internal: this is proprietary employer code, 
 ## The company
 This section describes iEDI itself, as its websites (iedi.com and iedi.online)
 put it in December 2026. It is the context for his role, not a list of what he
-has worked on: what he did is in the sections below.
+has worked on: what he did is in the sections below. A service, format or
+protocol named only here is the company's, not evidence of his own work. He
+has not worked with Peppol, for one: asked whether he has, the answer is no,
+even though iEDI offers it and he builds e-invoicing APIs.
 
 iEDI ApS is an EDI and e-invoicing specialist headquartered in Hellerup,
 Denmark, with offices in Amsterdam and Chicago and a team of 20+ specialists. It
