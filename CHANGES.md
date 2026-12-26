@@ -7,6 +7,16 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.20.6] - 2026-12-26
+
+### Fixed
+
+- **A reply's lists keep their bullets and numbers.** The reset takes every
+  list's markers away, and nothing gave them back in a reply, so a model's
+  list read as lines of loose text. The media list is left as it was: it is
+  rows, not points, and spacing its items as a list's opened gaps between
+  rows that should touch.
+
 ## [0.20.5] - 2026-12-26
 
 ### Added
