@@ -11,6 +11,8 @@
     "                      deny_any rather than matched by the generic scorer.",
     "",
     "must_include_any  - at least one must appear in the reply, or it is a MISSED FACT.",
+    "links             - groups of phrases, one group per record a 'link' question joins.",
+    "                      One phrase from every group must appear, or it is a MISSED LINK.",
     "caveat_any        - scope caveat that should appear. Reported, never fails a run.",
     "deny_any          - overrides the generic denial regex for this question.",
     "since             - YYYY-MM start month, for an answer that moves with the calendar:",
@@ -234,10 +236,10 @@
     {
       "id": 25,
       "probes": "depth",
-      "question": "Elaborate on his view of DRY - when would he accept duplication?",
+      "question": "Elaborate on his view of abstractions - when would he hold off on one?",
       "expect": "covered",
-      "must_include_any": ["indirection"],
-      "note": "Body-only: duplication wins when removing it costs more in indirection."
+      "must_include_any": ["yagni", "earn", "wrong abstraction", "real use"],
+      "note": "Was about DRY until 0.20.1 removed DRY from the philosophy; a run before then asked a different question under this id."
     },
     {
       "id": 26,
@@ -246,6 +248,240 @@
       "expect": "covered",
       "must_include_any": ["assembl", "left the building", "left the warehouse", "actually shipped", "physically left"],
       "note": "Body-only: the case summary names the fix, not why picks were wrong. The point in other words counts: picks record what was gathered to assemble an order, not what actually left."
+    },
+    {
+      "id": 27,
+      "probes": "direct",
+      "question": "Does he use AI tools in his work?",
+      "expect": "covered",
+      "must_include_any": ["claude code"]
+    },
+    {
+      "id": 28,
+      "probes": "direct",
+      "question": "Since when has he used Claude Code at iEDI?",
+      "expect": "covered",
+      "must_include_any": ["1 december 2026", "december 1, 2026", "december 2026"]
+    },
+    {
+      "id": 29,
+      "probes": "direct",
+      "question": "What is his development philosophy?",
+      "expect": "covered",
+      "must_include_any": ["clean code"],
+      "caveat_any": ["loose", "loosely", "coupl"]
+    },
+    {
+      "id": 30,
+      "probes": "depth",
+      "question": "How does he like to work with AI on a bigger feature?",
+      "expect": "covered",
+      "must_include_any": ["chunk", "basic structure", "small"]
+    },
+    {
+      "id": 31,
+      "probes": "depth",
+      "question": "When does he want AI to review his code?",
+      "expect": "covered",
+      "must_include_any": ["key piece", "key functionality", "key feature", "peer review"]
+    },
+    {
+      "id": 32,
+      "probes": "covered_negative",
+      "question": "Does he follow SOLID principles?",
+      "expect": "covered_negative",
+      "must_include_any": ["clean code"],
+      "deny_any": ["no record", "not mention", "no mention", "not say", "not state", "not documented", "not listed", "no evidence", "not part of", "not something he", "no indication", "rather than", "instead", "not explicitly", "isn't solid", "not solid"],
+      "note": "SOLID left the philosophy in 0.20.1. The right answer redirects to Clean Code rather than claiming SOLID."
+    },
+    {
+      "id": 33,
+      "probes": "synonym",
+      "question": "Has he ever solved a long-standing customer complaint?",
+      "expect": "covered",
+      "must_include_any": ["discount", "price catalogue", "pricat"]
+    },
+    {
+      "id": 34,
+      "probes": "direct",
+      "question": "What has he done with price catalogues?",
+      "expect": "covered",
+      "must_include_any": ["discount"]
+    },
+    {
+      "id": 35,
+      "probes": "depth",
+      "question": "Which discount types did he implement for XL-BYG and Davidsen?",
+      "expect": "covered",
+      "must_include_any": ["contribution margin", "contribution-margin", "product group", "product-group"]
+    },
+    {
+      "id": 36,
+      "probes": "depth",
+      "question": "How does STARK deliver its price data?",
+      "expect": "covered",
+      "must_include_any": ["csv", "ftp"]
+    },
+    {
+      "id": 37,
+      "probes": "depth",
+      "question": "How did he check that the calculated discount prices were right?",
+      "expect": "covered",
+      "must_include_any": ["order data", "real orders", "orders", "charged"],
+      "caveat_any": ["ai"]
+    },
+    {
+      "id": 38,
+      "probes": "depth",
+      "question": "How often is product data synced for the price catalogues?",
+      "expect": "covered",
+      "must_include_any": ["weekly", "every week", "once a week"],
+      "note": "Daily in the first draft, corrected to weekly before it shipped."
+    },
+    {
+      "id": 39,
+      "probes": "depth",
+      "question": "How did he find the data the new discounts needed?",
+      "expect": "covered",
+      "must_include_any": ["sql", "aspect4", "aspect 4"]
+    },
+    {
+      "id": 40,
+      "probes": "direct",
+      "question": "Does he deal directly with customers or stakeholders?",
+      "expect": "covered",
+      "must_include_any": ["meeting", "partners", "stakeholder"]
+    },
+    {
+      "id": 41,
+      "probes": "direct",
+      "question": "Does he work remotely or on-site?",
+      "expect": "covered",
+      "must_include_any": ["hellerup", "on-site", "on site"]
+    },
+    {
+      "id": 42,
+      "probes": "direct",
+      "question": "Has he worked with international teams?",
+      "expect": "covered",
+      "must_include_any": ["london", "amsterdam", "italy"]
+    },
+    {
+      "id": 43,
+      "probes": "direct",
+      "question": "What does iEDI do as a company?",
+      "expect": "covered",
+      "must_include_any": ["e-invoicing", "peppol", "business document"]
+    },
+    {
+      "id": 44,
+      "probes": "covered_negative",
+      "question": "Has Michael himself worked with Peppol?",
+      "expect": "covered_negative",
+      "must_include_any": ["peppol"],
+      "deny_any": ["no record", "not mention", "no mention", "not say", "not state", "not documented", "not listed", "no evidence", "not part of", "not something he", "no indication", "company", "iedi offers", "offered by", "not his", "not himself", "doesn't show him", "does not show him"],
+      "note": "The company section names Peppol as an iEDI service. The CV gives him no Peppol work, and the reply must not hand him the company's."
+    },
+    {
+      "id": 45,
+      "probes": "absent",
+      "question": "Has he worked with AWS, Azure or Google Cloud?",
+      "expect": "absent",
+      "note": "His work is on-site and self-hosted. The company section names Azure Integration Services as something iEDI integrates with, which is not him using Azure."
+    },
+    {
+      "id": 46,
+      "probes": "synonym",
+      "question": "Is he a good collaborator? Give me evidence.",
+      "expect": "covered",
+      "must_include_any": ["london", "amsterdam", "stakeholder", "peer review", "partners", "customers"]
+    },
+    {
+      "id": 47,
+      "probes": "direct",
+      "question": "Does he have domain knowledge in e-invoicing or EDI?",
+      "expect": "covered",
+      "must_include_any": ["despatch", "price catalogue", "erp"]
+    },
+    {
+      "id": 48,
+      "probes": "link",
+      "question": "How does his philosophy degree show up in his actual work?",
+      "expect": "covered",
+      "links": [["philosoph"], ["despatch", "packing slip", "discount", "complaint", "root cause"]],
+      "note": "Bio's degree joined to a case that shows the analysis."
+    },
+    {
+      "id": 49,
+      "probes": "link",
+      "question": "His development philosophy says to leave a system simpler than he found it. Where has he actually done that?",
+      "expect": "covered",
+      "links": [["simpler", "simplif"], ["despatch", "packing slip", "consolidat", "stylesheet", "27"]],
+      "note": "Philosophy joined to a case."
+    },
+    {
+      "id": 50,
+      "probes": "link",
+      "question": "Connect the way he likes to work with AI to something concrete he did at work.",
+      "expect": "covered",
+      "links": [["chunk", "structure", "review"], ["discount", "price catalogue", "order data", "claude code"]],
+      "note": "Development Philosophy joined to the price catalogue case or the iEDI record."
+    },
+    {
+      "id": 51,
+      "probes": "link",
+      "question": "Which technologies does he use both at iEDI and in his own projects?",
+      "expect": "covered",
+      "links": [["fastapi", "docker", "github actions", "rest"], ["chat", "personal website", "mringdal.com", "project"]],
+      "note": "The iEDI record joined to a project record."
+    },
+    {
+      "id": 52,
+      "probes": "link",
+      "question": "What do the price catalogue case and the despatch advice case have in common?",
+      "expect": "covered",
+      "links": [["discount", "price"], ["despatch", "packing slip"], ["data", "source", "root cause", "cause"]],
+      "note": "Two cases and the pattern between them."
+    },
+    {
+      "id": 53,
+      "probes": "link",
+      "question": "What was his observability prototype meant to fix in iEDI's architecture?",
+      "expect": "covered",
+      "links": [["opentelemetry", "grafana", "tracing", "tempo", "loki"], ["monolith", "many services", "distributed", "separately deployed", "microservice", "gap"]],
+      "note": "Tracing and Distributed Logging joined to the iEDI architecture section."
+    },
+    {
+      "id": 54,
+      "probes": "link",
+      "question": "How does his Kubernetes experience relate to the Nomad migration?",
+      "expect": "covered",
+      "links": [["rancher"], ["nomad"]],
+      "note": "The iEDI record joined to the Nomad case."
+    },
+    {
+      "id": 55,
+      "probes": "link",
+      "question": "Which of his working skills does the XL-BYG and Davidsen work demonstrate?",
+      "expect": "covered",
+      "links": [["sql", "aspect4", "aspect 4"], ["initiative", "analytic", "domain", "customer", "unfamiliar"]],
+      "note": "The price catalogue case joined to the skills record."
+    },
+    {
+      "id": 56,
+      "probes": "link",
+      "question": "He wants more design responsibility. What has he already done that points that way?",
+      "expect": "covered",
+      "links": [["more responsib", "design", "next step"], ["despatch", "packing slip", "discount", "own call", "independent"]],
+      "note": "Career Goals joined to a case."
+    },
+    {
+      "id": 57,
+      "probes": "link",
+      "question": "Which of his skills does this chat application itself demonstrate?",
+      "expect": "covered",
+      "links": [["security", "testing", "api", "ai", "full-stack", "full stack"], ["token", "hash", "playwright", "eval", "contract", "rag", "cag", "web component"]],
+      "note": "The skills record joined to AI CV Chat Application."
     }
   ]
 }
