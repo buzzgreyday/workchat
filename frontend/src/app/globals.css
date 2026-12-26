@@ -368,6 +368,27 @@ html {
   margin-block-start: 0.75em;
 }
 
+/* A reply's lists keep their bullets and numbers: the reset takes every list's
+   markers away, and a model's list read as lines of loose text. Indented by
+   the marker's width, inside the bubble's padding, so a marker never sits on
+   its edge. Not the media list, which is rows, not points. */
+.chat-message ul:not(.media-list),
+.chat-message ol {
+  padding-inline-start: 1.25em;
+}
+
+.chat-message ul:not(.media-list) {
+  list-style: disc;
+}
+
+.chat-message ol {
+  list-style: decimal;
+}
+
+.chat-message li + li {
+  margin-block-start: 0.25em;
+}
+
 .chat-message a {
   color: var(--chat-link);
   text-decoration: underline;
