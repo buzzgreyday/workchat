@@ -7,6 +7,17 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.20.7] - 2026-12-26
+
+### Fixed
+
+- **The chat no longer says he has worked with Peppol.** The iEDI record's
+  company section says iEDI offers it, he builds e-invoicing APIs, and the
+  model joined the two into a "yes". The section now says what is named only
+  there is the company's, not his, and that he has not worked with Peppol.
+  The eval set caught it: the question was written for exactly this when the
+  company section went in.
+
 ## [0.20.6] - 2026-12-26
 
 ### Fixed
