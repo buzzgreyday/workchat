@@ -7,6 +7,23 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.20.5] - 2026-12-26
+
+### Added
+
+- **The eval set asks about the records added since 0.20.1**, and ten new
+  questions ask how two records connect: the degree and a case, the
+  observability prototype and iEDI's architecture. A reply that names one
+  side of the link and not the other is graded a missed link. Each question
+  so far checked one fact, so an answer could find the right record and
+  still never connect it to another.
+
+### Changed
+
+- FastAPI 0.168.4, SQLAlchemy 2.0.59, PyYAML 6.0.5, highlight.js 11.13,
+  lucide-react 1.95 and TypeScript 6. CI uploads its artifacts with
+  `actions/upload-artifact` v7.
+
 ## [0.20.4] - 2026-12-25
 
 ### Added
