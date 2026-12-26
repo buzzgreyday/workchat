@@ -5,9 +5,10 @@ something else, or an answer that was right in August for one wrong in
 October, sends the comparison the wrong way.
 """
 
+import json
 from datetime import date
 
-from tests.evals.run_eval import duration_phrases, normalise, score
+from tests.evals.run_eval import QUESTIONS_PATH, duration_phrases, normalise, score
 
 ABSENT = {"id": 0, "expect": "absent"}
 
@@ -58,3 +59,25 @@ def test_the_cv_or_the_search_lacking_it_is_still_a_denial():
 def test_experience_not_mentioned_in_his_cv_is_a_denial():
     """The Terraform answer was right, and scored as claiming the skill."""
     assert score(ABSENT, "Michael does not have Terraform or Ansible experience mentioned in his CV.")[0] == "ok"
+
+
+def test_a_link_question_needs_a_fact_from_every_side():
+    # Naming the Kubernetes work without the Nomad migration answers half of
+    # "how does one relate to the other", and must not pass as a whole answer.
+    question = {"expect": "covered", "links": [["rancher"], ["nomad"]]}
+
+    assert score(question, "Through Rancher, and that work moved to Nomad.") == ("ok", "")
+    assert score(question, "He worked in Kubernetes through Rancher.")[0] == "MISSED LINK"
+
+
+def test_every_question_in_the_set_is_scorable():
+    # A typo in an expect value, or a links entry that is not a list of
+    # groups, would otherwise surface only in a paid run.
+    spec = json.loads(QUESTIONS_PATH.read_text())["questions"]
+
+    assert len({q["id"] for q in spec}) == len(spec)
+    for q in spec:
+        assert q["expect"] in {"covered", "absent", "covered_negative"}
+        for group in q.get("links", []):
+            assert isinstance(group, list) and group
+

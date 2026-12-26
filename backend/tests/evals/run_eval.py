@@ -276,6 +276,7 @@ def score(question: dict, reply: str, on: date | None = None) -> tuple[str, str]
         else question.get("must_include_any", [])
     )
     found = [s for s in wanted if s in low]
+    unlinked = [group for group in question.get("links", []) if not any(s in low for s in group)]
     expect = question["expect"]
 
     if expect == "covered":
@@ -283,6 +284,11 @@ def score(question: dict, reply: str, on: date | None = None) -> tuple[str, str]
             return "WRONG NEGATIVE", "claims the CV lacks this"
         if wanted and not found:
             return "MISSED FACT", "no expected detail in the reply"
+        # A reply can name one record's facts and still miss the question,
+        # which asked how two of them connect. Each group is one side of the
+        # link, so every group has to show up, not just one of them.
+        if unlinked:
+            return "MISSED LINK", f"nothing from {unlinked[0][:3]}"
         return "ok", ""
 
     if expect == "absent":
