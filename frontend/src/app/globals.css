@@ -385,7 +385,7 @@ html {
   list-style: decimal;
 }
 
-.chat-message li + li {
+.chat-message :is(ul:not(.media-list), ol) > li + li {
   margin-block-start: 0.25em;
 }
 
