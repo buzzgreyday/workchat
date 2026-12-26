@@ -71,6 +71,14 @@ for (const [surface, open] of Object.entries(SURFACES)) {
       await expect(page.getByText("not-a-real-id")).toHaveCount(0);
     });
 
+    test("its rows touch, with no list's bullet or gap", async ({ page }) => {
+      await ask(page, open, REPLY);
+
+      const second = page.locator(".media-list > li").nth(1);
+      await expect(second).toHaveCSS("margin-top", "0px");
+      await expect(second).toHaveCSS("list-style-type", "none");
+    });
+
     test("one opens over the whole window, and fits it", async ({ page }) => {
       await ask(page, open, REPLY);
       await openItem(page, "On a phone");

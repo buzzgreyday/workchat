@@ -92,6 +92,14 @@ for (const [surface, open] of Object.entries(SURFACES)) {
       await ask(page, open, REPLY);
       await expect(page.locator(".view .view-table td").first()).toHaveText("Python");
     });
+
+    test("a list keeps its bullets and numbers", async ({ page }) => {
+      await ask(page, open, `${REPLY}\nTwo things:\n\n- Python\n- SQL\n\nIn order:\n\n1. Plan\n2. Build`);
+
+      const bubble = page.locator(".message-bot .chat-message").last();
+      await expect(bubble.locator("ul li").first()).toHaveCSS("list-style-type", "disc");
+      await expect(bubble.locator("ol li").first()).toHaveCSS("list-style-type", "decimal");
+    });
   });
 }
 
