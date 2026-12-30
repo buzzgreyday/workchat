@@ -66,8 +66,9 @@ for (const [surface, open] of Object.entries(SURFACES)) {
     test("wrapping puts a long line on the screen", async ({ page }) => {
       await ask(page, open, REPLY);
 
-      await page.getByRole("button", { name: "Wrap long lines" }).click();
-      await expect(page.locator(".view-code").first()).toHaveAttribute("data-wrapped");
+      const wrap = page.getByRole("checkbox", { name: "Wrap long lines" }).first();
+      await wrap.click();
+      await expect(wrap).toBeChecked();
       expect(await page.locator(".view-body").first().evaluate(sidewaysSpill)).toBeLessThanOrEqual(0);
     });
 
@@ -146,9 +147,14 @@ test("long code is folded, and unfolds", async ({ page }) => {
   const code = page.locator(".view-code");
 
   const folded = await code.evaluate(heightOf);
-  await page.getByRole("button", { name: "Show all 60 lines" }).click();
+  await page.getByText("Show all 60 lines").click();
   expect(await code.evaluate(heightOf)).toBeGreaterThan(folded * 2);
-  await expect(page.getByRole("button", { name: "Show fewer lines" })).toBeVisible();
+  await expect(page.getByText("Show all 60 lines")).toBeHidden();
+
+  // And back, from a keyboard.
+  await page.locator(".view-more").press("Enter");
+  expect(await code.evaluate(heightOf)).toBe(folded);
+  await expect(page.getByText("Show fewer lines")).toBeHidden();
 });
 
 test("a language it does not know is shown plain", async ({ page }) => {

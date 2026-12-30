@@ -1,6 +1,6 @@
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import { WrapText } from "lucide-react";
-import { type ReactNode, useMemo, useReducer } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 
 import { CODE_WRAP, showAllLines, SHOW_FEWER_LINES } from "@/lib/copy";
@@ -23,11 +23,13 @@ interface CodeViewProps {
   file?: string | null;
 }
 
-/** Code, with its language coloured, to copy, wrap or unfold. */
+/**
+ * Code, with its language coloured, to copy, wrap or unfold.
+ *
+ * Whether it is wrapped or unfolded is kept by the checkbox and the
+ * `<details>` themselves, and styles/view.css reads it from them.
+ */
 export default function CodeView({ code, language, file }: CodeViewProps) {
-  const [wrapped, toggleWrapped] = useReducer(flip, false);
-  const [unfolded, toggleUnfolded] = useReducer(flip, false);
-
   // Only what this block says is parsed again as a reply arrives, not every
   // block before it.
   const content = useMemo(() => colour(code, language), [code, language]);
@@ -42,53 +44,36 @@ export default function CodeView({ code, language, file }: CodeViewProps) {
       title={file ? <FilePath path={file} /> : name}
       actions={
         <>
-          <button
-            type="button"
-            className="view-action"
-            aria-label={CODE_WRAP}
-            title={CODE_WRAP}
-            aria-pressed={wrapped}
-            onClick={toggleWrapped}
-          >
+          <label className="view-action" title={CODE_WRAP}>
+            <input type="checkbox" className="view-wrap" aria-label={CODE_WRAP} />
             <WrapText size={16} aria-hidden="true" />
-          </button>
+          </label>
           <CopyButton text={code} />
         </>
       }
-      footer={
-        folds && (
-          <FoldButton lines={lines} unfolded={unfolded} onToggle={toggleUnfolded} />
-        )
-      }
+      footer={folds && <Fold lines={lines} />}
     >
-      <pre
-        className="view-code"
-        data-wrapped={wrapped || undefined}
-        data-folded={(folds && !unfolded) || undefined}
-      >
+      <pre className="view-code">
         <code>{content}</code>
       </pre>
     </ViewFrame>
   );
 }
 
-interface FoldButtonProps {
-  lines: number;
-  unfolded: boolean;
-  onToggle: () => void;
-}
-
-/** Under code that is folded: the rest of it, or back to less. */
-function FoldButton({ lines, unfolded, onToggle }: FoldButtonProps) {
+/**
+ * Under code that is folded: the rest of it, or back to less.
+ *
+ * A `<details>` with nothing of its own inside: what it opens is the code
+ * above, which shows its first lines while this is closed.
+ */
+function Fold({ lines }: { lines: number }) {
   return (
-    <button
-      type="button"
-      className="view-more chat-ui"
-      aria-expanded={unfolded}
-      onClick={onToggle}
-    >
-      {unfolded ? SHOW_FEWER_LINES : showAllLines(lines)}
-    </button>
+    <details className="view-fold">
+      <summary className="view-more chat-ui">
+        <span className="view-more-closed">{showAllLines(lines)}</span>
+        <span className="view-more-open">{SHOW_FEWER_LINES}</span>
+      </summary>
+    </details>
   );
 }
 
@@ -112,9 +97,4 @@ function colour(code: string, language: string | null): ReactNode {
   const tree = highlight(code, language);
 
   return tree ? toJsxRuntime(tree, { Fragment, jsx, jsxs }) : code;
-}
-
-/** A toggle's reducer: each dispatch turns it over. */
-function flip(on: boolean): boolean {
-  return !on;
 }
