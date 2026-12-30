@@ -104,7 +104,8 @@ public repository.
 | Pills | fully round |
 | Gutters | 16px (phone, tight), 20px, 24px (roomy) |
 | Controls | 50px tall or a little over, with the text — a one-line input and its button match. Never under 44px: a tap target. |
-| Reading width | 56rem (896px) at most |
+| Reading width | The chat 44rem (704px) at most. An answer 38rem, about 68 characters to a line, and the full width on a phone. A question 85%, so its side still shows. |
+| Between messages | 0.75rem from a question to its answer, 1.5rem to the next question |
 | Buttons | One kind, `.button`, in each project. Its colour down to a slightly darker foot, under four shadows, as if lit from above: a 1px inset of light along the top, a 2px inset of dark along the bottom, a tight shadow where it meets the page, and a soft glow beneath in its own colour. The gradient, the dark edge and both shadows are darker versions of the colour, lightness only, so they suit any host and the darkest edge is never grey. Hover barely brightens and does not move; pressed, it goes flat, moves down 1px and takes a dark inset shadow in its own colour. Disabled is flat, with no shadow. |
 | Shadows | A tight one at the contact and a wide soft one around it, on pills. Bubbles add a faint inner glow along the top, and stay quieter than buttons. Inputs are sunk, with an inset. |
 | Avatars | None. The bubbles' sides say who is speaking. |

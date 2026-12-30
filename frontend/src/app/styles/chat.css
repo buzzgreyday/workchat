@@ -179,10 +179,21 @@
     margin-block-end: 1rem;
   }
 
-  /* The box to type in, held to the foot of what scrolls, over a slight
-     fade: from `--chat-fade`, not quite solid, at the bottom to nothing a
-     little above the box. The conversation passing behind goes out softly
-     rather than at an edge, and still shows faintly to the bottom.
+  /* A question sits close to its answer, and further from the answer before,
+     so which belongs to which shows without reading. */
+  .chat-messages > .message-user {
+    margin-block-end: 0.75rem;
+  }
+
+  .chat-messages > :has(+ .message-user) {
+    margin-block-end: 1.5rem;
+  }
+
+  /* The box to type in, held to the foot of what scrolls, over a fade: solid
+     `--chat-fade` up to the middle of the box, and from there to nothing a
+     little above it. The conversation passing behind goes out softly rather
+     than at an edge, and is gone below the box: half a line of it there drew
+     the eye from the one being read.
      The box's own sides are the transcript's (above). */
   .chat-dock {
     position: sticky;
@@ -190,9 +201,12 @@
     padding-block-start: var(--gutter-lg);
     background: linear-gradient(
       to top,
-      color-mix(in oklab, var(--chat-fade) 85%, transparent),
+      var(--chat-fade) calc(var(--gutter-sm) + var(--control-height) / 2),
       transparent
     );
+    /* A pixel more, for a foot that falls between two: a hairline of the text
+       showed there. */
+    box-shadow: 0 1px 0 var(--chat-fade);
   }
 
   .chat-dock .composer {
@@ -313,6 +327,7 @@
   }
 
   .message-user .message-bubble {
+    max-width: var(--bubble-user-max-width);
     background: var(--chat-user-bubble-bg);
     color: var(--chat-user-bubble-text);
   }

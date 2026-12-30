@@ -103,8 +103,11 @@
      once the chat itself is 40rem wide — measured on the chat's container,
      not the window, see Chat.tsx. */
   --card-max-height: 43.75rem;
-  /* Short of the full width, so which side a message is on still shows. */
-  --bubble-max-width: 90%;
+  /* An answer: about 68 characters to a line where there is room, since longer
+     lines are hard to follow back, and the whole width where there is not. */
+  --bubble-max-width: min(100%, 38rem);
+  /* A question: short of the full width, so whose it is still shows. */
+  --bubble-user-max-width: 85%;
   /* The floor under the safe-area insets in the `.shell-*` rules. */
   --edge: 1rem;
 
@@ -138,7 +141,7 @@
     max(1rem, var(--chat-font-message-size, 1rem)) * 1.5 + 1.5rem + 2px
   );
   --composer-max: 8rem;
-  --chat-column: 56rem;
+  --chat-column: 44rem;
   /* Shadows in layers, the way light falls: a tight one where a thing touches
      the surface, and a wide soft one around it. */
   --shadow-small: 0 1px 2px rgb(0 0 0 / 0.16), 0 3px 8px rgb(0 0 0 / 0.1);
