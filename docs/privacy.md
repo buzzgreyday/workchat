@@ -123,3 +123,7 @@ else. The notice beside the trial button says both things the trial keeps.
 deleted or scrubbed from the database lives on in backups until they age out.
 That includes a day's trial hashes — which, by the time any backup could be
 read, belong to a key that no longer exists.
+
+Restoring one brings those rows back, so the restore steps in
+[deployment.md](deployment.md#restoring-the-database) purge again before the
+backend starts.
