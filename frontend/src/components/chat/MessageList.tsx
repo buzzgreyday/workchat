@@ -1,5 +1,5 @@
 import { ArrowDown } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import MessageBubble from "./MessageBubble";
 import Starters from "./Starters";
@@ -18,8 +18,6 @@ export default function MessageList({ footer }: { footer?: ReactNode }) {
 
   const { containerRef, toEnd } = useScrollToQuestion(messages);
 
-  const logRef = useRef<HTMLDivElement>(null);
-
   const awaitingReply = messages.at(-1)?.status === "streaming";
 
   return (
@@ -35,10 +33,6 @@ export default function MessageList({ footer }: { footer?: ReactNode }) {
         // instead, which is the part a screen reader actually needs. The
         // messages alone, not the box to type in under them.
         role="log"
-        ref={logRef}
-        // Not a stop of its own: where the focus goes when what had it is
-        // gone (Starters.tsx).
-        tabIndex={-1}
         aria-label="Conversation"
         className="chat-messages"
       >
@@ -46,7 +40,7 @@ export default function MessageList({ footer }: { footer?: ReactNode }) {
           <MessageBubble key={message.id} message={message} />
         ))}
 
-        <Starters focusAfter={logRef} />
+        <Starters />
 
         {canRetry && (
           <button

@@ -132,29 +132,20 @@ for (const [surface, open] of Object.entries(SURFACES)) {
     await mockBackend(page, { stream: replyWith("An answer.") });
     await open(page);
     await waitForReady(page);
+    // Where a Tab would land if the place were lost with the button.
+    await page.evaluate(addLinkAtTheTop);
 
     await page.getByRole("button", { name: FIRST }).focus();
     await page.keyboard.press("Enter");
     await expect(page.getByText("An answer.")).toBeVisible();
     await waitForReady(page);
-    await expect(page.getByRole("log")).toBeFocused();
 
-    // The box to type in, or the button to the end where that shows.
+    // The browser keeps the place itself, so nothing here moves the focus. Next
+    // is the box to type in, or the button to the end where that shows.
     await page.keyboard.press("Tab");
     await expect(page.locator(".chat-dock :focus")).toHaveCount(1);
   });
 }
-
-test("a pointer's press leaves the focus where it was", async ({ page }) => {
-  await mockBackend(page, { stream: replyWith("An answer.") });
-  await openChat(page);
-  await waitForReady(page);
-
-  await page.getByRole("button", { name: FIRST }).click();
-  await expect(page.getByText("An answer.")).toBeVisible();
-  await expect(page.getByRole("log")).not.toBeFocused();
-});
-
 test("they do not come back with a conversation after a reload", async ({ page }) => {
   await mockBackend(page, { stream: replyWith("An answer.") });
   await openChat(page);
@@ -187,6 +178,13 @@ async function expectOwnColour(page: Page) {
 }
 
 /* Run in the page, so each stands alone. */
+
+function addLinkAtTheTop() {
+  const link = document.createElement("a");
+  link.href = "#top";
+  link.textContent = "Top";
+  document.body.prepend(link);
+}
 
 function readShading(element: Element) {
   const style = getComputedStyle(element);
