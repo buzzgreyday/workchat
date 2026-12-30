@@ -80,6 +80,7 @@ export default defineConfig({
       // Set here so the suite can prove the header follows the environment of
       // the running server rather than whatever was baked at build time.
       OWNER_NAME: "Ada Lovelace",
+      OWNER_PRONOUNS: "she",
       OWNER_GITHUB_URL: "https://github.com/ada",
       // Explicitly empty: an owner with no LinkedIn must get no link, not the
       // author's.

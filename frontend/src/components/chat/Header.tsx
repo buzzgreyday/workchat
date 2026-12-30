@@ -9,14 +9,11 @@ import UsageBadge from "./UsageBadge";
  * allowance itself — the standalone site does exactly that, in its top bar.
  */
 export default function ChatHeader() {
-  const { usage, owner } = useControls();
+  const { usage } = useControls();
 
   return (
     <div className="chat-header">
-      <div className="chat-header-row">
-        <h1 className="chat-title">Workchat</h1>
-        <p className="chat-owner">with {owner.name.toUpperCase()}</p>
-      </div>
+      <h1 className="chat-title">Workchat</h1>
 
       {usage && <UsageBadge usage={usage} />}
     </div>

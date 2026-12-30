@@ -5,7 +5,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 // Everything else in this folder exists to put it in a custom element.
 import Chat from "../../src/components/chat/Chat";
 import { setApiUrl } from "../../src/lib/api";
-import { DEFAULT_OWNER } from "../../src/lib/owner-defaults";
+import { DEFAULT_OWNER, pronounsFor } from "../../src/lib/owner-defaults";
 import type { ChatOwner } from "../../src/components/chat/ChatProvider";
 // Compiled by `build.mjs`, arriving here as text. See `embed.css`.
 import chatCss from "./embed.css";
@@ -15,7 +15,8 @@ import chatCss from "./embed.css";
  *
  * Public API, versioned like one:
  *
- *   Attributes   api-url, about, claim, owner-name, header, frame
+ *   Attributes   api-url, about, claim, owner-name, owner-pronouns, header,
+ *                frame
  *   Events       workchat-usage (detail: { used, remaining, max })
  *   States       working, while the chat is busy — opening its session, or
  *                writing a reply — as its typing dots show: the host styles
@@ -35,6 +36,7 @@ const ATTRIBUTES = [
   "about",
   "claim",
   "owner-name",
+  "owner-pronouns",
   "header",
   "frame",
   // `owner-github` and `owner-linkedin` were here. Their links moved out of
@@ -194,15 +196,16 @@ class WorkchatChat extends HTMLElement {
    *
    * The app reads this from the environment on the server and hands it down;
    * an embed has no server render of its own, so the host page's attributes
-   * are the only channel. Only the name: the GitHub and LinkedIn links live
+   * are the only channel. Only the name and pronouns: the GitHub and LinkedIn links live
    * on the standalone page now, outside the chat, and a host page has its
    * own way of linking to its owner.
    */
   #owner(): ChatOwner {
+    const name = this.getAttribute("owner-name");
+
     return {
-      name:
-        this.getAttribute("owner-name") ??
-        DEFAULT_OWNER.name,
+      name: name ?? DEFAULT_OWNER.name,
+      pronouns: pronounsFor(name, this.getAttribute("owner-pronouns")),
     };
   }
 

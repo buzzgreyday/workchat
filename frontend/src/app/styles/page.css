@@ -43,21 +43,53 @@
     text-size-adjust: 100%;
   }
 
-  /* The two words, stacked in one place, one cross-fading into the other. How
-     long it takes is RollingTitle's, whose timer depends on it. */
+  /* The two words, stacked in one place, one cross-fading into the other. Calm
+     on purpose: a title that fidgets is a distraction, one that drifts is a
+     detail. */
   .rolling-title {
+    /* Out and back again: a fade of 1.4s and a rest of 7s, twice. */
+    --title-cycle: 16.8s;
+    --title-first-switch: 3s;
+
     display: inline-grid;
   }
 
   .rolling-title-layer {
     grid-area: 1 / 1;
-    opacity: 0;
-    transition-property: opacity;
-    transition-timing-function: var(--motion-ease);
   }
 
-  .rolling-title-layer[data-shown] {
-    opacity: 1;
+  .rolling-title-layer + .rolling-title-layer {
+    opacity: 0;
+  }
+
+  /* One animation for both words, the second half a cycle ahead, so one comes
+     in exactly as the other goes. */
+  @media (prefers-reduced-motion: no-preference) {
+    .rolling-title-layer {
+      animation: title-switch var(--title-cycle) var(--motion-ease)
+        var(--title-first-switch) infinite backwards;
+    }
+
+    .rolling-title-layer + .rolling-title-layer {
+      animation-delay: calc(var(--title-first-switch) - var(--title-cycle) / 2);
+    }
+  }
+
+  /* 8.333% is the 1.4s fade. */
+  @keyframes title-switch {
+    0% {
+      opacity: 1;
+    }
+
+    8.333%,
+    50% {
+      opacity: 0;
+    }
+
+    58.333%,
+    100% {
+      opacity: 1;
+    }
   }
 
   /* The chat's band, edge to edge; the chat keeps a readable column inside. */

@@ -2,6 +2,7 @@ import { ArrowDown } from "lucide-react";
 import type { ReactNode } from "react";
 
 import MessageBubble from "./MessageBubble";
+import Starters from "./Starters";
 import { useScrollToQuestion } from "@/hooks/useScrollToQuestion";
 import { RETRY } from "@/lib/copy";
 import { useControls, useTranscriptContext } from "./ChatProvider";
@@ -38,6 +39,8 @@ export default function MessageList({ footer }: { footer?: ReactNode }) {
         {messages.map((message) => (
           <MessageBubble key={message.id} message={message} />
         ))}
+
+        <Starters />
 
         {canRetry && (
           <button

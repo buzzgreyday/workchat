@@ -27,6 +27,7 @@ part or a variable is safe. Renaming or removing one breaks every page that embe
 | `about` | Opens the composer with this question in it, unsent. |
 | `claim` | A claim token, when the visitor followed a link. |
 | `owner-name` | Whose CV this is. Defaults to the name in `lib/owner-defaults.ts`. |
+| `owner-pronouns` | `he`, `she` or `they`, for the questions offered under the greeting. Left out, or anything else: `they` beside an `owner-name`, and the default owner's without one. |
 | `header` | `none` hides the chat's header — its title and the questions-left badge. Anything else, or nothing, shows it. |
 | `scrollbar` | `none` hides the conversation's scrollbar, in every browser, old WebKit included. It still scrolls, by wheel, touch and keys. Anything else, or nothing, shows its thin one. |
 | `frame` | `page` drops the card — its border, corners, shadow and height cap — for a host that gives the chat a band of its own. Anything else, or nothing, keeps the card. |
@@ -92,6 +93,7 @@ page, so a host can light up something outside the chat while it works —
 | `bubble` | Every message, a question or a reply. |
 | `user-bubble`, `bot-bubble` | A question and a reply, each also a `bubble`. |
 | `send` | The send button, inside the box at its end, centred in a one-line field's height. Its colours are `--chat-send-bg` and `--chat-send-icon`; the part is for its shape. |
+| `starter` | Each question offered under the greeting, until the first is asked. They use `owner-name` and `owner-pronouns`. A button like the send button, in `--chat-starter-bg` and `--chat-starter-text`; the part is for its shape. |
 | `jump` | The button to the end of the conversation, shown while there is more below than fits: round, in the raised surface, centred over the conversation's foot. |
 
 ```css
@@ -169,6 +171,9 @@ one of these moves that part alone:
 | `--chat-input-bg`, `--chat-input-text`, `--chat-input-placeholder`, `--chat-input-border` | The input | `--chat-panel-alt`, `--chat-text`, `--chat-text-muted`, `--chat-border` |
 | `--chat-input-focus` | The input's border and glow on focus | `--chat-accent` |
 | `--chat-send-bg`, `--chat-send-icon` | The send button | `--chat-accent`, `--chat-on-accent` |
+| `--chat-starter-bg`, `--chat-starter-text` | The questions offered under the greeting | `--chat-accent` at 28% into `--chat-panel-alt`, `--chat-text` |
+| `--chat-radius` | The base of every corner; buttons, bubbles and the box to type in are 1.4 of it | `0.625rem` |
+| `--chat-corner-shape` | The shape of every corner that is not fully round: any CSS `corner-shape`. `squircle` looks tighter than `round`, so raise `--chat-radius` with it, to about `0.875rem` | `round` |
 | `--chat-badge-bg`, `--chat-badge-text` | The questions-left pill | `--chat-panel-alt`, `--chat-text-muted` |
 
 `src/app/theme.css` sets every one of them for the standalone site, and reads
@@ -321,6 +326,13 @@ into its own shadow root and otherwise leaves the document as it found it.
 keep their reading column, and the host paints the band behind them. The
 element's box is `--chat-bg`; set it to the band's colour, or the element's
 background to `transparent`.
+
+## Corners
+
+A browser that cannot draw `--chat-corner-shape` draws round corners, as
+before. A host that draws on `composer` with a pseudo-element, taking its
+corners with `border-radius: inherit`, needs `corner-shape: inherit` beside it
+before it sets the variable: the radius alone leaves a round ring on a squircle.
 
 ## Pictures and videos
 

@@ -19,6 +19,9 @@
     "                      the accepted durations are worked out from it on the day the",
     "                      eval runs (duration_phrases), in place of must_include_any.",
     "",
+    "{owner} in a question is OWNER_NAME, and {their} the possessive for",
+    "OWNER_PRONOUNS, as they are on the chat's own buttons.",
+    "",
     "Replies are matched after normalise(): curly quotes straightened, n't spelt ' not'."
   ],
   "questions": [
@@ -402,6 +405,29 @@
       "question": "Does he have domain knowledge in e-invoicing or EDI?",
       "expect": "covered",
       "must_include_any": ["despatch", "price catalogue", "erp"]
+    },
+    {
+      "id": 68,
+      "probes": "starter",
+      "question": "What problem has {owner} solved that shows {their} way of working?",
+      "expect": "covered",
+      "must_include_any": ["despatch", "packing slip", "discount", "price catalogue"],
+      "note": "Offered as a button under the greeting (starterQuestions in frontend/src/lib/copy.ts), as are the next two. Often the first answer a hirer reads."
+    },
+    {
+      "id": 69,
+      "probes": "starter",
+      "question": "What is {owner} strongest at, and where is {their} experience still growing?",
+      "expect": "covered",
+      "links": [["python", "backend"], ["learning", "limited", "lightly", "smaller", "less experience", "newer", "early", "since 2025", "january 2025", "grow", "deeper"]],
+      "note": "Both halves, or it dodged the harder one. An honest gap in the words of a denial ('does not have experience') scores WRONG NEGATIVE: read the reply before believing it."
+    },
+    {
+      "id": 70,
+      "probes": "starter",
+      "question": "What is {owner} looking for next?",
+      "expect": "covered",
+      "must_include_any": ["responsib", "design", "full-stack", "full stack"]
     },
     {
       "id": 48,

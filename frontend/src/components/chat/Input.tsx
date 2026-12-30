@@ -2,7 +2,6 @@ import { useId } from "react";
 import { ArrowUp } from "lucide-react";
 
 import { useControls } from "./ChatProvider";
-import { useAutoResize } from "@/hooks/useAutoResize";
 import {
   COMPOSER_PLACEHOLDER,
   NO_SESSION,
@@ -35,7 +34,6 @@ export default function ChatInput() {
 
   const shut = loading || disabled;
 
-  const boxRef = useAutoResize(input);
   const noticeId = useId();
   const lengthId = useId();
 
@@ -78,7 +76,6 @@ export default function ChatInput() {
           // A textarea rather than an input: a question worth asking a CV often
           // runs to two sentences, and there was no way to break a line — Enter
           // sent, and nothing else did anything.
-          ref={boxRef}
           rows={1}
           // 16px at every width (`.chat-field`): under it iOS zooms the page the
           // moment the field takes focus, and does not zoom back out.
@@ -101,9 +98,6 @@ export default function ChatInput() {
           maxLength={MAX_MESSAGE_CHARS}
           value={input}
           disabled={shut}
-          // Growing with the question is `useAutoResize`'s job now — keyed on the
-          // value, so clearing on send shrinks the box back instead of leaving it
-          // standing at the height of a question already asked.
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             // Enter still sends, because that is what a chat box does. Shift

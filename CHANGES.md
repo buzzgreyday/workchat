@@ -7,6 +7,35 @@ covering both frontend and backend together. `backend/pyproject.toml` and
 `frontend/package.json` version fields are bumped to match on release, not
 tracked independently._
 
+## [0.21.0] - 2026-12-30
+
+### Added
+
+- **A new visitor is offered three questions to start with**, under the
+  greeting and a press away, until something is typed or asked. An empty box
+  asks someone who has just arrived to know already what is worth asking.
+- **The owner's pronouns come from configuration**: `OWNER_PRONOUNS`, or
+  `owner-pronouns` on the embed. The questions need a "his", a "her" or a
+  "their", and a name does not say which. A name without pronouns gets
+  "their": a wrong guess is worse.
+- **The corners have one shape and one size**, `--chat-corner-shape` and
+  `--chat-radius`. The standalone site draws squircles where the browser can.
+  An embed stays round until its page asks, so no host changes by surprise.
+- The deployment guide says how to restore the database, from steps that were
+  run against a real backup.
+
+### Changed
+
+- **Shorter lines, and a question closer to its answer** than to the one
+  before it, so a pair reads as a pair.
+- **The chat's own header says "Workchat" and no name.** The greeting under it
+  already says whose CV it is.
+- **The browser does what three scripts did.** The title trades places in a CSS
+  animation, the box to type in grows by `field-sizing`, and code wraps and
+  unfolds with a checkbox and a `<details>`. A browser without `field-sizing`
+  keeps the box at one line, which scrolls.
+- lucide-react is updated.
+
 ## [0.20.7] - 2026-12-26
 
 ### Fixed
