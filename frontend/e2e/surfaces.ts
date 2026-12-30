@@ -15,7 +15,7 @@ import { openChat } from "./backend";
 const HOST_PAGE = `<!doctype html><meta name="viewport" content="width=device-width">
   <style>body{margin:0;font-family:serif;background:#fff}</style>
   <div style="height:600px;max-width:380px">
-    <workchat-chat claim="a-claim-token" api-url="/api"></workchat-chat>
+    <workchat-chat claim="a-claim-token" api-url="/api" owner-name="Ada Lovelace" owner-pronouns="she"></workchat-chat>
   </div><script type="module" src="/embed.js"></script>`;
 
 export type Open = (page: Page) => Promise<void>;

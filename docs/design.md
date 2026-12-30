@@ -97,17 +97,29 @@ public repository.
 
 | | Value |
 | --- | --- |
+| Corners | Squircles, `corner-shape`, on everything but the fully round. They look tighter than round ones, so each size below is 1.4 times as large with them. Safari and Firefox cannot draw them yet (December 2026) and keep the sizes here, round. |
 | Base radius | 10px |
 | Buttons, inputs | 14px |
 | Message bubbles | 14px on every corner, like the controls |
 | Pills | fully round |
 | Gutters | 16px (phone, tight), 20px, 24px (roomy) |
 | Controls | 50px tall or a little over, with the text — a one-line input and its button match. Never under 44px: a tap target. |
-| Reading width | 56rem (896px) at most |
+| Reading width | The chat 44rem (704px) at most. An answer 38rem, about 68 characters to a line, and the full width on a phone. A question 85%, so its side still shows. |
+| Between messages | 0.75rem from a question to its answer, 1.5rem to the next question |
 | Buttons | One kind, `.button`, in each project. Its colour down to a slightly darker foot, under four shadows, as if lit from above: a 1px inset of light along the top, a 2px inset of dark along the bottom, a tight shadow where it meets the page, and a soft glow beneath in its own colour. The gradient, the dark edge and both shadows are darker versions of the colour, lightness only, so they suit any host and the darkest edge is never grey. Hover barely brightens and does not move; pressed, it goes flat, moves down 1px and takes a dark inset shadow in its own colour. Disabled is flat, with no shadow. |
 | Shadows | A tight one at the contact and a wide soft one around it, on pills. Bubbles add a faint inner glow along the top, and stay quieter than buttons. Inputs are sunk, with an inset. |
 | Avatars | None. The bubbles' sides say who is speaking. |
 | Motion | Named `--motion-*` durations, each project its own. Anything that moves holds still under `prefers-reduced-motion: reduce` |
+
+### Questions to start with
+
+Three, under the greeting, until the first question is asked. The owner's name
+and pronouns in them come from the configuration. They are `.button`, with its
+gradient, its shadows and its press, in another colour: the raised surface with
+some of the accent in it, a steel blue here. Not coral, since three coral
+buttons would leave nothing to be the one thing to press. Each button works its
+shading out from its own colour, so a new colour needs no shadows of its own.
+They are as wide as an answer gets, so the column keeps one right-hand edge.
 
 ### Code and tables in a reply
 
