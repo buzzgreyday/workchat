@@ -15,9 +15,9 @@ COPY = Path(__file__).parents[2] / "frontend" / "src" / "lib" / "copy.ts"
 
 
 def test_every_starter_is_in_the_eval_set():
-    listed = re.search(r"STARTER_QUESTIONS = \[(.*?)\];", COPY.read_text(), re.S)
+    listed = re.search(r"function starterQuestions\(.*?return \[(.*?)\];", COPY.read_text(), re.S)
     assert listed is not None
-    starters = re.findall(r'"([^"]+)"', listed[1])
+    starters = [text.replace("${", "{") for text in re.findall(r"`([^`]+)`", listed[1])]
     measured = {question["question"] for question in json.loads(QUESTIONS_PATH.read_text())["questions"]}
 
     assert starters

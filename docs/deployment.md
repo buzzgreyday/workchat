@@ -76,9 +76,10 @@ git clone https://github.com/buzzgreyday/workchat.git && cd workchat
       $EDITOR backend/resources/*.md
       ```
       The header and the browser tab are the other half of that — they name
-      you, and they default to the author. Set these three in `backend/.env`:
+      you, and they default to the author. Set these in `backend/.env`:
       ```
       OWNER_NAME=Your Name
+      OWNER_PRONOUNS=they   # or he, or she
       OWNER_GITHUB_URL=https://github.com/your-handle
       OWNER_LINKEDIN_URL=https://linkedin.com/in/your-handle
       OWNER_WEBSITE_URL=https://your-site.example

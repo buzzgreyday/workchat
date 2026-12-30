@@ -1,6 +1,7 @@
 import { ArrowUp } from "lucide-react";
 
-import { STARTER_QUESTIONS, STARTERS_LABEL } from "@/lib/copy";
+import { STARTERS_LABEL, starterQuestions } from "@/lib/copy";
+import { possessive } from "@/lib/pronouns";
 import type { Message } from "@/types/chat";
 
 import { useControls, useTranscriptContext } from "./ChatProvider";
@@ -16,7 +17,7 @@ import { useControls, useTranscriptContext } from "./ChatProvider";
  */
 export default function Starters() {
   const { messages } = useTranscriptContext();
-  const { disabled, input, loading, sendMessage } = useControls();
+  const { disabled, input, loading, owner, sendMessage } = useControls();
 
   if (disabled || loading || input !== "" || messages.some(isQuestion)) {
     return null;
@@ -24,7 +25,7 @@ export default function Starters() {
 
   return (
     <ul className="starters" aria-label={STARTERS_LABEL}>
-      {STARTER_QUESTIONS.map((question) => (
+      {starterQuestions(owner.name, possessive(owner.pronouns)).map((question) => (
         <li key={question}>
           <Starter question={question} onAsk={sendMessage} />
         </li>

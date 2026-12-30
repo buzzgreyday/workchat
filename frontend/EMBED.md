@@ -27,6 +27,7 @@ part or a variable is safe. Renaming or removing one breaks every page that embe
 | `about` | Opens the composer with this question in it, unsent. |
 | `claim` | A claim token, when the visitor followed a link. |
 | `owner-name` | Whose CV this is. Defaults to the name in `lib/owner-defaults.ts`. |
+| `owner-pronouns` | `he`, `she` or `they`, for the questions offered under the greeting. Left out, or anything else: `they` beside an `owner-name`, and the default owner's without one. |
 | `header` | `none` hides the chat's header — its title and the questions-left badge. Anything else, or nothing, shows it. |
 | `scrollbar` | `none` hides the conversation's scrollbar, in every browser, old WebKit included. It still scrolls, by wheel, touch and keys. Anything else, or nothing, shows its thin one. |
 | `frame` | `page` drops the card — its border, corners, shadow and height cap — for a host that gives the chat a band of its own. Anything else, or nothing, keeps the card. |
@@ -92,7 +93,7 @@ page, so a host can light up something outside the chat while it works —
 | `bubble` | Every message, a question or a reply. |
 | `user-bubble`, `bot-bubble` | A question and a reply, each also a `bubble`. |
 | `send` | The send button, inside the box at its end, centred in a one-line field's height. Its colours are `--chat-send-bg` and `--chat-send-icon`; the part is for its shape. |
-| `starter` | Each question offered under the greeting, until the first is asked. A button like the send button, in `--chat-starter-bg` and `--chat-starter-text`; the part is for its shape. |
+| `starter` | Each question offered under the greeting, until the first is asked. They use `owner-name` and `owner-pronouns`. A button like the send button, in `--chat-starter-bg` and `--chat-starter-text`; the part is for its shape. |
 | `jump` | The button to the end of the conversation, shown while there is more below than fits: round, in the raised surface, centred over the conversation's foot. |
 
 ```css

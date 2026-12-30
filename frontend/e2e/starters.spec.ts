@@ -1,11 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { gate, mockBackend, openChat, replyWith, waitForReady } from "./backend";
-import { SURFACES } from "./surfaces";
+import { openEmbedded, SURFACES } from "./surfaces";
 
 /** The questions offered under the greeting (components/chat/Starters). */
 
-const FIRST = "What problem has he solved that shows how he works?";
+/** Named after the owner both surfaces are set up with, not the default one. */
+const FIRST = "What problem has Ada Lovelace solved that shows her way of working?";
 
 for (const [surface, open] of Object.entries(SURFACES)) {
   test.describe(surface, () => {
@@ -104,6 +105,16 @@ test("none are offered on a link already used", async ({ page }) => {
   await openChat(page);
   await expect(page.getByText(/already been used/)).toBeVisible();
   await expect(starters(page)).toHaveCount(0);
+});
+
+test("a name without pronouns is a they", async ({ page }) => {
+  await mockBackend(page);
+  await openEmbedded(page);
+  await waitForReady(page);
+
+  await page.locator("workchat-chat").evaluate((chat) => chat.removeAttribute("owner-pronouns"));
+
+  await expect(starters(page).first()).toHaveText(FIRST.replace(" her ", " their "));
 });
 
 test("they work from a keyboard", async ({ page }) => {

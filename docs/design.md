@@ -113,13 +113,13 @@ public repository.
 
 ### Questions to start with
 
-Three, under the greeting, until the first question is asked. They are
-`.button`, with its gradient, its shadows and its press, in another colour: the
-raised surface with some of the accent in it, a steel blue here. Not coral,
-since three coral buttons would leave nothing to be the one thing to press.
-Each button works its shading out from its own colour, so a new colour needs
-no shadows of its own. They are as wide as an answer gets, so the column keeps
-one right-hand edge.
+Three, under the greeting, until the first question is asked. The owner's name
+and pronouns in them come from the configuration. They are `.button`, with its
+gradient, its shadows and its press, in another colour: the raised surface with
+some of the accent in it, a steel blue here. Not coral, since three coral
+buttons would leave nothing to be the one thing to press. Each button works its
+shading out from its own colour, so a new colour needs no shadows of its own.
+They are as wide as an answer gets, so the column keeps one right-hand edge.
 
 ### Code and tables in a reply
 

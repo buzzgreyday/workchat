@@ -48,12 +48,17 @@ export const RETRIES_SPENT_MESSAGE =
  * questions, so each has to be answered well. They are in the eval set too
  * (backend/tests/evals/questions.json), and a test fails if one is not:
  * change a question here and there together.
+ *
+ * `their` is the owner's "his", "her" or "their". Only that form, since it
+ * leaves the verbs alone: "he works" and "they work" would need two sentences.
  */
-export const STARTER_QUESTIONS = [
-  "What problem has he solved that shows how he works?",
-  "What is he strongest at, and where is he still learning?",
-  "What is he looking for next?",
-];
+export function starterQuestions(owner: string, their: string): string[] {
+  return [
+    `What problem has ${owner} solved that shows ${their} way of working?`,
+    `What is ${owner} strongest at, and where is ${their} experience still growing?`,
+    `What is ${owner} looking for next?`,
+  ];
+}
 export const STARTERS_LABEL = "Questions to start with";
 
 /** The buttons on code in a reply, and what the copy button says it did. */

@@ -16,12 +16,13 @@ import type { Message, Usage } from "@/types/chat";
 import type { TrialState } from "@/types/session";
 
 /**
- * The part of the owner the chat itself shows: the name in its header.
+ * The part of the owner the chat itself says: the name in its header, and
+ * both in the questions it offers.
  *
  * The profile links are the standalone page's (see `OwnerLinks`), so an
  * embedding page has nothing to pass for them.
  */
-export type ChatOwner = Pick<Owner, "name">;
+export type ChatOwner = Pick<Owner, "name" | "pronouns">;
 
 /**
  * What the transcript is, on its own.

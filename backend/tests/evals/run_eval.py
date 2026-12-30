@@ -18,6 +18,8 @@ Usage:
 Overrides:
   EVAL_BASE_URL  backend to hit (default: http://localhost:8000)
   ADMIN_KEY      admin key used to mint this run's access token (from the env)
+  OWNER_NAME     whose CV this is, for the questions that say {owner} (from the env)
+  OWNER_PRONOUNS he, she or they, for the ones that say {their} (default: they)
 
 The model is not one of them, and neither is its reasoning effort. This harness
 drives whichever backend is already running, so an arm is whatever that server
@@ -163,6 +165,23 @@ def duration_phrases(since: str, today: date | None = None) -> list[str]:
 
 # "a year", "one year", "1 year": the same span, however a reply spells it.
 ONE = ("a", "one", "1")
+
+
+# Where a question says whose CV this is. Filled from the settings the frontend
+# words its buttons with, so what is measured is what a visitor presses.
+OWNER_PLACEHOLDER = "{owner}"
+THEIR_PLACEHOLDER = "{their}"
+POSSESSIVE = {"he": "his", "she": "her", "they": "their"}
+
+
+def name_owner(questions: list[dict], owner: str, pronouns: str = "they") -> list[dict]:
+    if not owner and any(OWNER_PLACEHOLDER in q["question"] for q in questions):
+        sys.exit("OWNER_NAME is not set — it is the name in the questions that say {owner}.")
+    their = POSSESSIVE.get(pronouns, POSSESSIVE["they"])
+    return [
+        {**q, "question": q["question"].replace(OWNER_PLACEHOLDER, owner).replace(THEIR_PLACEHOLDER, their)}
+        for q in questions
+    ]
 
 
 def issue_token(client: httpx.Client, count: int) -> str:
@@ -355,6 +374,7 @@ def main() -> int:
         questions = [q for q in questions if q["id"] in wanted]
     if not questions:
         sys.exit("no questions selected")
+    questions = name_owner(questions, os.environ.get("OWNER_NAME", ""), os.environ.get("OWNER_PRONOUNS", ""))
 
     try:
         from app.common.config import get_settings
