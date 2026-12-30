@@ -609,6 +609,76 @@ working tree or risk being committed — the dumps carry real hirer details and
 token rows. Move it off the host once taken; a backup sitting on the machine it
 protects is not a backup.
 
+### Restoring the database
+
+The dumps are plain SQL, so a restore needs an empty database: loaded over
+existing tables, the first `CREATE TABLE` fails. The database is dropped and
+made again rather than dumped with `--clean`, so that nothing from the old one
+is left beside the restored one.
+
+Run this on the host, from `/opt/ai-cv`. The chat is down from the first command
+to the last:
+
+```bash
+DUMP=~/db-2026-12-29.sql.gz   # the backup to restore
+gzip -t "$DUMP"               # stop here if this complains
+
+docker compose -f docker-compose.prod.yaml stop backend
+docker compose -f docker-compose.prod.yaml up -d --wait db
+
+# What is there now, kept until the restore has been checked.
+(umask 077; docker compose -f docker-compose.prod.yaml exec -T db \
+  sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/before-restore.sql)
+ls -lh ~/before-restore.sql   # stop here if it is empty and should not be
+
+docker compose -f docker-compose.prod.yaml exec -T db \
+  sh -c 'dropdb --force -U "$POSTGRES_USER" "$POSTGRES_DB" &&
+         createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+
+gunzip -c "$DUMP" | docker compose -f docker-compose.prod.yaml exec -T db \
+  sh -c 'psql -X -q -v ON_ERROR_STOP=1 --single-transaction \
+         -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+`psql` carries on past errors by default and exits as if all were well.
+`ON_ERROR_STOP` with `--single-transaction` makes it all or nothing: a load that
+fails leaves the database empty, not half full.
+
+**A restore also undoes every deletion since the dump.** Purge again before the
+backend starts, or text past its retention is back in the live database:
+
+```bash
+scripts/purge-chat-content.sh
+scripts/purge-expired-sessions.sh
+scripts/purge-question-keys.sh
+scripts/purge-trial-requests.sh
+
+docker compose -f docker-compose.prod.yaml up -d backend
+```
+
+No script knows about what was done by hand. A token revoked after the dump
+works again, and a conversation redacted or a person erased after it is back:
+do those again too. Then delete `~/before-restore.sql`, which holds everything
+the purges just removed.
+
+The backend migrates at startup, so a dump older than the code is brought to
+head by itself. A dump *newer* than the code is not: deploy the matching version
+first. On a rebuilt host, `POSTGRES_USER` in `backend/.env` must be the one the
+dump was made with, because the dump gives its tables to that role by name.
+
+To check that a backup restores without touching the server, load it into a
+throwaway container on a workstation, with no network and its data in memory:
+
+```bash
+docker run -d --name restore-test --network none \
+  --tmpfs /var/lib/postgresql/data -e POSTGRES_USER=<as in .env> \
+  -e POSTGRES_DB=chat -e POSTGRES_PASSWORD=throwaway postgres:16-alpine
+sleep 10   # the first start sets the database up, then restarts it
+gunzip -c "$DUMP" | docker exec -i restore-test sh -c 'psql -X -q \
+  -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker rm -f restore-test
+```
+
 ### The private resource files
 
 `backend/resources/system-prompt.md` and `contact.md` are gitignored. They are
