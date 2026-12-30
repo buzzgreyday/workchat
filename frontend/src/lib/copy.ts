@@ -42,6 +42,25 @@ export const RETRIES_SPENT_MESSAGE =
   "I've tried that one as many times as I can, and it's still not working. " +
   "Give it a little while before asking again.";
 
+/**
+ * The questions offered under the greeting, first to last: how he works, how
+ * good he is, and whether he fits. Each spends one of a visitor's few
+ * questions, so each has to be answered well. They are in the eval set too
+ * (backend/tests/evals/questions.json), and a test fails if one is not:
+ * change a question here and there together.
+ *
+ * `their` is the owner's "his", "her" or "their". Only that form, since it
+ * leaves the verbs alone: "he works" and "they work" would need two sentences.
+ */
+export function starterQuestions(owner: string, their: string): string[] {
+  return [
+    `What problem has ${owner} solved that shows ${their} way of working?`,
+    `What is ${owner} strongest at, and where is ${their} experience still growing?`,
+    `What is ${owner} looking for next?`,
+  ];
+}
+export const STARTERS_LABEL = "Questions to start with";
+
 /** The buttons on code in a reply, and what the copy button says it did. */
 export const CODE_COPY = "Copy code";
 export const CODE_COPIED = "Copied";
@@ -122,7 +141,7 @@ export function noLinkTrialMessage(owner: string): string {
 }
 
 // The messages that send a guest onward also name `owner`, whose CV this is —
-// the name the chat shows in its header (OWNER_NAME, or the embed's
+// the name the chat greets with (OWNER_NAME, or the embed's
 // `owner-name`, "Michael" by default). Functions for that reason only.
 
 export function trialUsedMessage(owner: string): string {

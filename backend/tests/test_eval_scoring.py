@@ -8,7 +8,9 @@ October, sends the comparison the wrong way.
 import json
 from datetime import date
 
-from tests.evals.run_eval import QUESTIONS_PATH, duration_phrases, normalise, score
+import pytest
+
+from tests.evals.run_eval import QUESTIONS_PATH, duration_phrases, name_owner, normalise, score
 
 ABSENT = {"id": 0, "expect": "absent"}
 
@@ -81,3 +83,21 @@ def test_every_question_in_the_set_is_scorable():
         for group in q.get("links", []):
             assert isinstance(group, list) and group
 
+
+@pytest.mark.parametrize(
+    ("pronouns", "asked"),
+    [("she", "Is Ada at her best?"), ("he", "Is Ada at his best?"), ("", "Is Ada at their best?")],
+)
+def test_a_question_is_worded_for_the_configured_owner(pronouns, asked):
+    spec = [{"id": 1, "question": "Is {owner} at {their} best?"}]
+
+    assert name_owner(spec, "Ada", pronouns)[0]["question"] == asked
+
+
+def test_an_unnamed_owner_stops_the_run_only_if_a_question_needs_one():
+    # Before anything is paid for, rather than asking about "{owner}".
+    with pytest.raises(SystemExit, match="OWNER_NAME"):
+        name_owner([{"id": 1, "question": "What is {owner} looking for next?"}], "")
+
+    plain = [{"id": 2, "question": "Any Python?"}]
+    assert name_owner(plain, "") == plain

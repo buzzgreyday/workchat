@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { mockBackend, openChat } from "./backend";
+import { mockBackend, openChat, waitForReady } from "./backend";
+import { openEmbedded } from "./surfaces";
 
 /**
  * Whose CV this is, read from the running server's environment.
@@ -77,4 +78,14 @@ test("the site's top bar is the only header", async ({
   await expect(
     page.locator("header").getByText(/questions left/),
   ).toBeVisible();
+});
+
+test("the chat's own header is its title and the questions left, and no name", async ({
+  page,
+}) => {
+  await mockBackend(page);
+  await openEmbedded(page);
+  await waitForReady(page);
+
+  await expect(page.locator(".chat-header")).toHaveText(/^Workchat\s*5 \/ 5 questions left$/);
 });

@@ -11,10 +11,12 @@
  * into the bundle and put the build-time baking back.
  */
 
-import { DEFAULT_OWNER } from "./owner-defaults";
+import { DEFAULT_OWNER, pronounsFor } from "./owner-defaults";
+import type { Pronouns } from "./pronouns";
 
 export interface Owner {
   name: string;
+  pronouns: Pronouns;
   githubUrl: string;
   linkedinUrl: string;
   /** The owner's own site — where someone who came for the chat goes next. */
@@ -41,6 +43,10 @@ export function readOwner(): Owner {
     name: configured(
       process.env.OWNER_NAME,
       DEFAULT_OWNER.name,
+    ),
+    pronouns: pronounsFor(
+      process.env.OWNER_NAME,
+      process.env.OWNER_PRONOUNS,
     ),
     githubUrl: configured(
       process.env.OWNER_GITHUB_URL,

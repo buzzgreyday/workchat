@@ -41,6 +41,30 @@ module whose shape looks odd; it is usually odd on purpose.
   unit. The deploy tags it once it has reached the server, if the version
   changed.
 
+## Code
+
+**CSS before JavaScript.** The browser already does most of what a script
+would be added for, and does it for keyboards and screen readers too.
+
+- Before adding a handler, a ref, an effect or state, check whether CSS, HTML
+  or the browser's default covers it: `:has()`, a checkbox, `<details>`,
+  `<dialog>`, `field-sizing`, an animation. Try it in Chromium, Firefox and
+  WebKit rather than assuming.
+- JavaScript is for what is left. Say in the docstring why it is needed, as
+  `useViewportHeight.ts` does.
+
+**Clean code, loosely coupled.**
+
+- A module does one thing and is handed what it needs. It does not reach into
+  another to find out: `components/view` draws code and media and knows
+  nothing of the chat.
+- Names say what a thing is, so the code reads without a comment. Comments
+  say why.
+- No nested functions. Use a method or a private function at module level.
+- Nothing about the owner is hardcoded or assumed: not a name, a gender or a
+  link. It comes from configuration, and the fallback assumes nothing: a name
+  without pronouns gets "they".
+
 ## Checking a change
 
 Node 22 for the frontend, from `.nvmrc` — run `nvm use` first. The shell's

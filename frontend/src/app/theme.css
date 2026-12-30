@@ -88,6 +88,11 @@
   --chat-send-bg: var(--chat-action);
   --chat-send-icon: #1b2e42;
 
+  /* The questions to start with */
+  /* Between the navy and your own bubbles: pressed, one becomes a bubble. */
+  --chat-starter-bg: color-mix(in oklab, var(--chat-accent) 28%, var(--chat-panel-alt));
+  --chat-starter-text: var(--chat-text);
+
   /* The "questions left" pill */
   --chat-badge-bg: var(--chat-panel-alt);
   /* With the title: status, not action. */
@@ -131,4 +136,14 @@
 
   /* The small print: the questions-left pill and the footer links. */
   --chat-font-ui: var(--chat-font);
+}
+
+/* Squircles, where the browser draws them: a corner that eases into its sides.
+   One looks tighter than a round corner of the same size, so the sizes grow
+   with it. Elsewhere, the round corners as they were. */
+@supports (corner-shape: squircle) {
+  :root {
+    --chat-corner-shape: squircle;
+    --chat-radius: 0.875rem;
+  }
 }

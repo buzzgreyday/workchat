@@ -58,12 +58,6 @@
     background: var(--chat-panel);
   }
 
-  .chat-header-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
   .chat-header .usage-badge {
     margin-top: 0.75rem;
   }
@@ -76,10 +70,6 @@
     font-size: var(--chat-font-title-size, 1.25rem);
     font-weight: var(--chat-font-title-weight, 600);
     line-height: 1.4;
-  }
-
-  .chat-owner {
-    font-family: var(--chat-font, ui-sans-serif, system-ui, sans-serif);
   }
 
   .usage-badge {
@@ -179,10 +169,21 @@
     margin-block-end: 1rem;
   }
 
-  /* The box to type in, held to the foot of what scrolls, over a slight
-     fade: from `--chat-fade`, not quite solid, at the bottom to nothing a
-     little above the box. The conversation passing behind goes out softly
-     rather than at an edge, and still shows faintly to the bottom.
+  /* A question sits close to its answer, and further from the answer before,
+     so which belongs to which shows without reading. */
+  .chat-messages > .message-user {
+    margin-block-end: 0.75rem;
+  }
+
+  .chat-messages > :has(+ .message-user) {
+    margin-block-end: 1.5rem;
+  }
+
+  /* The box to type in, held to the foot of what scrolls, over a fade: solid
+     `--chat-fade` up to the middle of the box, and from there to nothing a
+     little above it. The conversation passing behind goes out softly rather
+     than at an edge, and is gone below the box: half a line of it there drew
+     the eye from the one being read.
      The box's own sides are the transcript's (above). */
   .chat-dock {
     position: sticky;
@@ -190,9 +191,12 @@
     padding-block-start: var(--gutter-lg);
     background: linear-gradient(
       to top,
-      color-mix(in oklab, var(--chat-fade) 85%, transparent),
+      var(--chat-fade) calc(var(--gutter-sm) + var(--control-height) / 2),
       transparent
     );
+    /* A pixel more, for a foot that falls between two: a hairline of the text
+       showed there. */
+    box-shadow: 0 1px 0 var(--chat-fade);
   }
 
   .chat-dock .composer {
@@ -313,6 +317,7 @@
   }
 
   .message-user .message-bubble {
+    max-width: var(--bubble-user-max-width);
     background: var(--chat-user-bubble-bg);
     color: var(--chat-user-bubble-text);
   }
@@ -387,6 +392,11 @@
   /* The size and focus are `.chat-field`, in globals.css. */
   .composer-field {
     flex: 1;
+    /* As tall as the question in it, typed or cleared. A browser without this
+       keeps it at one line, which scrolls. The width stays the box's: sized by
+       its text, a long word would push it wider. */
+    field-sizing: content;
+    min-width: 0;
     min-height: var(--control-height);
     max-height: var(--composer-max);
     /* The right side keeps clear of the send button inside the box. */
@@ -425,9 +435,34 @@
     color: var(--chat-send-bg);
   }
 
-  /* The one kind of button: the send colour, with the gradient and four
-     shadows in globals.css. Anything else named here changes its size, never what it is. */
+  /* The one kind of button: a colour, a gradient and four shadows, as if lit
+     from above. Anything else named here changes its size or its colour, never
+     what it is.
+
+     The gradient and the shadows are worked out here, on the button, and not
+     once for the page: so one that sets `--button-color` gets its own shade
+     and its own glow, not the send button's. */
   .button {
+    --button-color: var(--chat-send-bg);
+    /* Without relative colours, a flat button and a neutral glow. The
+       @supports rule below has the real ones. */
+    --button-gradient: none;
+    --button-light: inset 0 1px 0 rgb(255 255 255 / 0.35); /* Light along the top. */
+    --button-dark: inset 0 -2px 0 rgb(0 0 0 / 0.2); /* Shade along the bottom. */
+    --button-contact: 0 1px 2px rgb(0 0 0 / 0.4); /* Where it meets the page. */
+    /* A soft glow beneath. The negative spread keeps it under the button rather
+       than around it. */
+    --button-glow: 0 4px 10px -4px rgb(0 0 0 / 0.2);
+    --button-shadow:
+      var(--button-light),
+      var(--button-dark),
+      var(--button-contact),
+      var(--button-glow);
+    /* Pressed, the light goes out and the shade moves inside. */
+    --button-shadow-pressed: inset 0 1px 3px rgb(0 0 0 / 0.2);
+    /* Hover only brightens, and barely. Nothing moves or grows. */
+    --button-hover: brightness(1.03);
+
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
@@ -450,6 +485,25 @@
     user-select: none;
     box-shadow: var(--button-shadow);
     transition: var(--motion-all);
+  }
+
+  /* Darker versions of the button's colour, for everything but the light along
+     the top, so its darkest edge is still its own colour. Only the lightness
+     moves: mixing with black lowers the saturation too, and turned the coral
+     brown. */
+  @supports (color: oklch(from red l c h)) {
+    .button {
+      --button-gradient: linear-gradient(
+        var(--button-color),
+        oklch(from var(--button-color) calc(l - 0.06) c h)
+      );
+      --button-dark: inset 0 -2px 0 oklch(from var(--button-color) calc(l - 0.17) c h);
+      --button-contact: 0 1px 2px oklch(from var(--button-color) calc(l - 0.34) c h);
+      --button-glow: 0 4px 10px -4px
+        oklch(from var(--button-color) calc(l - 0.14) c h / 0.6);
+      --button-shadow-pressed: inset 0 1px 3px
+        oklch(from var(--button-color) calc(l - 0.24) c h);
+    }
   }
 
   .button svg {
@@ -523,5 +577,60 @@
     align-self: flex-start;
     max-width: 100%;
     white-space: normal;
+  }
+
+  /* Questions to start with, under the greeting (Starters.tsx). */
+  .starters {
+    display: none;
+    gap: 0.75rem;
+    /* As wide as an answer gets, so the column keeps one right-hand edge. */
+    max-width: var(--bubble-max-width);
+  }
+
+  /* Shown while the box to type in is open and empty and nothing has been
+     asked: a visitor with a question of their own needs none of these. Shut,
+     while a session opens or when there is nothing to ask with, the box says
+     no to them too. */
+  .chat-log:has(.composer-field:enabled:placeholder-shown):not(:has(.message-user))
+    .starters {
+    display: grid;
+  }
+
+  /* The button in a colour of its own, as wide as an answer and as tall as its
+     question needs. The light along the top is dimmed: made for Send's bright
+     colour, it drew a white line on a dark one. */
+  .button-starter {
+    --button-color: var(--chat-starter-bg);
+    --button-light: inset 0 1px 0 rgb(255 255 255 / 0.14);
+
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    color: var(--chat-starter-text);
+    text-align: start;
+    white-space: normal;
+    cursor: pointer;
+  }
+
+  .button-starter svg {
+    opacity: 0.6;
+  }
+
+  /* The corners, all in one place, so none is left behind when the shape
+     changes. Not the fully round ones — pills, the button to the end, the play
+     mark — which a squircle only dents, nor the few pixels of inline code. A
+     browser without the property leaves them round. */
+  .chat-frame-card,
+  .message-bubble,
+  .composer-box,
+  .composer-field,
+  .button,
+  .view,
+  .media-thumbnail,
+  .media-button,
+  .media-ask,
+  .media-slide > :is(img, video) {
+    corner-shape: var(--chat-corner-shape);
   }
 }
