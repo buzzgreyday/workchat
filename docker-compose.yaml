@@ -85,8 +85,12 @@ services:
       # `${VAR-default}`, not `${VAR:-default}`: the colon form also substitutes
       # when the variable is set but empty, which would make "I have no LinkedIn"
       # render the author's.
-      OWNER_NAME: ${OWNER_NAME-Michael}
-      OWNER_PRONOUNS: ${OWNER_PRONOUNS-}
+      #
+      # The first two are passed on only when set, so who the default owner is
+      # stays in one place, frontend/src/lib/owner-defaults.ts. A default name
+      # here looked like a configured one, and lost its own pronouns.
+      OWNER_NAME:
+      OWNER_PRONOUNS:
       OWNER_GITHUB_URL: ${OWNER_GITHUB_URL-https://github.com/buzzgreyday}
       OWNER_LINKEDIN_URL: ${OWNER_LINKEDIN_URL-https://linkedin.com/in/michael-ringdal}
       OWNER_WEBSITE_URL: ${OWNER_WEBSITE_URL-https://mringdal.com}

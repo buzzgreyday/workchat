@@ -127,6 +127,34 @@ test("they work from a keyboard", async ({ page }) => {
   await expect(page.locator(".message-user")).toHaveText(FIRST);
 });
 
+for (const [surface, open] of Object.entries(SURFACES)) {
+  test(`${surface}: a keyboard goes on from the conversation after one`, async ({ page }) => {
+    await mockBackend(page, { stream: replyWith("An answer.") });
+    await open(page);
+    await waitForReady(page);
+
+    await page.getByRole("button", { name: FIRST }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("An answer.")).toBeVisible();
+    await waitForReady(page);
+    await expect(page.getByRole("log")).toBeFocused();
+
+    // The box to type in, or the button to the end where that shows.
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".chat-dock :focus")).toHaveCount(1);
+  });
+}
+
+test("a pointer's press leaves the focus where it was", async ({ page }) => {
+  await mockBackend(page, { stream: replyWith("An answer.") });
+  await openChat(page);
+  await waitForReady(page);
+
+  await page.getByRole("button", { name: FIRST }).click();
+  await expect(page.getByText("An answer.")).toBeVisible();
+  await expect(page.getByRole("log")).not.toBeFocused();
+});
+
 test("they do not come back with a conversation after a reload", async ({ page }) => {
   await mockBackend(page, { stream: replyWith("An answer.") });
   await openChat(page);

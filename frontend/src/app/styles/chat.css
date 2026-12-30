@@ -165,6 +165,12 @@
     flex: 1 0 auto;
   }
 
+  /* It takes the focus only from a starter that is gone (Starters.tsx). A ring
+     round the whole conversation would say it can be pressed. */
+  .chat-messages:focus {
+    outline: none;
+  }
+
   .chat-messages > :not(:last-child) {
     margin-block-end: 1rem;
   }

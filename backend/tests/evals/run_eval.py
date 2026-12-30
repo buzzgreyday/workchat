@@ -374,7 +374,6 @@ def main() -> int:
         questions = [q for q in questions if q["id"] in wanted]
     if not questions:
         sys.exit("no questions selected")
-    questions = name_owner(questions, os.environ.get("OWNER_NAME", ""), os.environ.get("OWNER_PRONOUNS", ""))
 
     try:
         from app.common.config import get_settings
@@ -385,6 +384,9 @@ def main() -> int:
         knowledge = settings.cv_knowledge
     except Exception:  # noqa: BLE001 - the harness must run without app config
         model, effort, knowledge = "unknown", None, "unknown"
+
+    # After the settings, which are what load backend/.env on the host.
+    questions = name_owner(questions, os.environ.get("OWNER_NAME", ""), os.environ.get("OWNER_PRONOUNS", ""))
 
     results = []
     with httpx.Client(base_url=BASE_URL, timeout=120.0) as client:
