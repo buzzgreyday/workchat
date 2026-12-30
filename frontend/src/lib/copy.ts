@@ -141,7 +141,7 @@ export function noLinkTrialMessage(owner: string): string {
 }
 
 // The messages that send a guest onward also name `owner`, whose CV this is —
-// the name the chat shows in its header (OWNER_NAME, or the embed's
+// the name the chat greets with (OWNER_NAME, or the embed's
 // `owner-name`, "Michael" by default). Functions for that reason only.
 
 export function trialUsedMessage(owner: string): string {

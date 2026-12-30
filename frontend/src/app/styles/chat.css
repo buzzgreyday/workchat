@@ -58,12 +58,6 @@
     background: var(--chat-panel);
   }
 
-  .chat-header-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
   .chat-header .usage-badge {
     margin-top: 0.75rem;
   }
@@ -76,10 +70,6 @@
     font-size: var(--chat-font-title-size, 1.25rem);
     font-weight: var(--chat-font-title-weight, 600);
     line-height: 1.4;
-  }
-
-  .chat-owner {
-    font-family: var(--chat-font, ui-sans-serif, system-ui, sans-serif);
   }
 
   .usage-badge {

@@ -75,7 +75,7 @@ git clone https://github.com/buzzgreyday/workchat.git && cd workchat
       $EDITOR backend/resources/contact.md
       $EDITOR backend/resources/*.md
       ```
-      The header and the browser tab are the other half of that — they name
+      The greeting and the browser tab are the other half of that — they name
       you, and they default to the author. Set these in `backend/.env`:
       ```
       OWNER_NAME=Your Name

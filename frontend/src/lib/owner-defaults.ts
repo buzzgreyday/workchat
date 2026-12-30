@@ -9,7 +9,7 @@ import { isPronouns, type Pronouns } from "./pronouns";
  * string literals and can go anywhere. The embed needs them because it
  * has no server render to hand it an owner — the host page's attributes are
  * the only channel, and a page that sets none should still get a working chat
- * rather than an undefined name in the header.
+ * rather than an undefined name in the greeting.
  */
 export const DEFAULT_OWNER: Owner = {
   name: "Michael",

@@ -16,7 +16,7 @@ import type { Message, Usage } from "@/types/chat";
 import type { TrialState } from "@/types/session";
 
 /**
- * The part of the owner the chat itself says: the name in its header, and
+ * The part of the owner the chat itself says: the name in its messages, and
  * both in the questions it offers.
  *
  * The profile links are the standalone page's (see `OwnerLinks`), so an
