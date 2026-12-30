@@ -171,6 +171,8 @@ one of these moves that part alone:
 | `--chat-input-focus` | The input's border and glow on focus | `--chat-accent` |
 | `--chat-send-bg`, `--chat-send-icon` | The send button | `--chat-accent`, `--chat-on-accent` |
 | `--chat-starter-bg`, `--chat-starter-text` | The questions offered under the greeting | `--chat-accent` at 28% into `--chat-panel-alt`, `--chat-text` |
+| `--chat-radius` | The base of every corner; buttons, bubbles and the box to type in are 1.4 of it | `0.625rem` |
+| `--chat-corner-shape` | The shape of every corner that is not fully round: any CSS `corner-shape`. `squircle` looks tighter than `round`, so raise `--chat-radius` with it, to about `0.875rem` | `round` |
 | `--chat-badge-bg`, `--chat-badge-text` | The questions-left pill | `--chat-panel-alt`, `--chat-text-muted` |
 
 `src/app/theme.css` sets every one of them for the standalone site, and reads
@@ -323,6 +325,13 @@ into its own shadow root and otherwise leaves the document as it found it.
 keep their reading column, and the host paints the band behind them. The
 element's box is `--chat-bg`; set it to the band's colour, or the element's
 background to `transparent`.
+
+## Corners
+
+A browser that cannot draw `--chat-corner-shape` draws round corners, as
+before. A host that draws on `composer` with a pseudo-element, taking its
+corners with `border-radius: inherit`, needs `corner-shape: inherit` beside it
+before it sets the variable: the radius alone leaves a round ring on a squircle.
 
 ## Pictures and videos
 

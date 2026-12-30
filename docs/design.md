@@ -97,6 +97,7 @@ public repository.
 
 | | Value |
 | --- | --- |
+| Corners | Squircles, `corner-shape`, on everything but the fully round. They look tighter than round ones, so each size below is 1.4 times as large with them. Safari and Firefox cannot draw them yet (December 2026) and keep the sizes here, round. |
 | Base radius | 10px |
 | Buttons, inputs | 14px |
 | Message bubbles | 14px on every corner, like the controls |
@@ -116,10 +117,8 @@ Three, under the greeting, until the first question is asked. They are
 raised surface with some of the accent in it, a steel blue here. Not coral,
 since three coral buttons would leave nothing to be the one thing to press.
 Each button works its shading out from its own colour, so a new colour needs
-no shadows of its own.
-
-Their corners are squircles where the browser can draw them, and the controls'
-14px where it cannot (Safari and Firefox, in December 2026).
+no shadows of its own. They are as wide as an answer gets, so the column keeps
+one right-hand edge.
 
 ### Code and tables in a reply
 

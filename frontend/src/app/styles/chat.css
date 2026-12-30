@@ -573,9 +573,11 @@
   .starters {
     display: grid;
     gap: 0.75rem;
+    /* As wide as an answer gets, so the column keeps one right-hand edge. */
+    max-width: var(--bubble-max-width);
   }
 
-  /* The button, in a colour of its own, as wide as the chat and as tall as its
+  /* The button in a colour of its own, as wide as an answer and as tall as its
      question needs. The light along the top is dimmed: made for Send's bright
      colour, it drew a white line on a dark one. */
   .button-starter {
@@ -596,13 +598,20 @@
     opacity: 0.6;
   }
 
-  /* A squircle: a corner that eases into its sides. It looks tighter than a
-     round one of the same size, so it is given more. A browser without the
-     property keeps the round corner every other control has. */
-  @supports (corner-shape: squircle) {
-    .button-starter {
-      border-radius: calc(var(--radius-control) * 1.75);
-      corner-shape: squircle;
-    }
+  /* The corners, all in one place, so none is left behind when the shape
+     changes. Not the fully round ones — pills, the button to the end, the play
+     mark — which a squircle only dents, nor the few pixels of inline code. A
+     browser without the property leaves them round. */
+  .chat-frame-card,
+  .message-bubble,
+  .composer-box,
+  .composer-field,
+  .button,
+  .view,
+  .media-thumbnail,
+  .media-button,
+  .media-ask,
+  .media-slide > :is(img, video) {
+    corner-shape: var(--chat-corner-shape);
   }
 }

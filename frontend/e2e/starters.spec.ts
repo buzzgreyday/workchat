@@ -53,6 +53,20 @@ for (const [surface, open] of Object.entries(SURFACES)) {
   });
 }
 
+test("they are as wide as a long answer", async ({ page }) => {
+  await mockBackend(page, { stream: replyWith("A long answer. ".repeat(30)) });
+  await openChat(page);
+  await waitForReady(page);
+  const starter = (await starters(page).first().boundingBox())!;
+
+  await starters(page).first().click();
+  await waitForReady(page);
+
+  const answer = (await page.locator(".message-bot .message-bubble").last().boundingBox())!;
+  expect(starter.x).toBeCloseTo(answer.x, 0);
+  expect(starter.width).toBeCloseTo(answer.width, 0);
+});
+
 test("a question being typed puts them away, and clearing it brings them back", async ({ page }) => {
   await mockBackend(page);
   await openChat(page);

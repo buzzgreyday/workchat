@@ -137,3 +137,13 @@
   /* The small print: the questions-left pill and the footer links. */
   --chat-font-ui: var(--chat-font);
 }
+
+/* Squircles, where the browser draws them: a corner that eases into its sides.
+   One looks tighter than a round corner of the same size, so the sizes grow
+   with it. Elsewhere, the round corners as they were. */
+@supports (corner-shape: squircle) {
+  :root {
+    --chat-corner-shape: squircle;
+    --chat-radius: 0.875rem;
+  }
+}

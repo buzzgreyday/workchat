@@ -95,7 +95,10 @@
   --chat-badge-text: var(--chat-text-muted);
 
   /* ---- Geometry -------------------------------------------------------- */
-  --radius: 0.625rem;
+  --radius: var(--chat-radius, 0.625rem);
+  /* Every corner but the fully round ones: see the rule at the end of
+     styles/chat.css. Round here, so a host's page is as it was until it says. */
+  --chat-corner-shape: round;
   /* 700px. Below a modern phone's viewport, which is why it only applies
      once the chat itself is 40rem wide — measured on the chat's container,
      not the window, see Chat.tsx. */
