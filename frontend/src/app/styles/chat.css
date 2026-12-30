@@ -392,6 +392,11 @@
   /* The size and focus are `.chat-field`, in globals.css. */
   .composer-field {
     flex: 1;
+    /* As tall as the question in it, typed or cleared. A browser without this
+       keeps it at one line, which scrolls. The width stays the box's: sized by
+       its text, a long word would push it wider. */
+    field-sizing: content;
+    min-width: 0;
     min-height: var(--control-height);
     max-height: var(--composer-max);
     /* The right side keeps clear of the send button inside the box. */
