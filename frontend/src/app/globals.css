@@ -84,6 +84,12 @@
   --chat-send-bg: var(--chat-accent);
   --chat-send-icon: var(--chat-on-accent);
 
+  /* The questions offered under the greeting: buttons like Send, but not its
+     colour, which marks the one thing to press. The raised surface with some of
+     the accent in it, so a theme's own colours give it one that belongs. */
+  --chat-starter-bg: color-mix(in oklab, var(--chat-accent) 28%, var(--chat-panel-alt));
+  --chat-starter-text: var(--chat-text);
+
   /* The "questions left" pill. */
   --chat-badge-bg: var(--chat-panel-alt);
   --chat-badge-text: var(--chat-text-muted);
@@ -142,47 +148,11 @@
     0 4px 14px rgb(0 0 0 / 0.08);
   /* A field set into the surface rather than raised from it. */
   --shadow-sunk: inset 0 1px 3px rgb(0 0 0 / 0.16);
-  /* What makes a button a button (`.button`): its colour, a gradient and four
-     shadows, as if lit from above. Change one here and every button follows. */
-  --button-color: var(--chat-send-bg);
-  /* The gradient and the glow are worked out from the colour, so a new colour
-     brings its own: see the @supports rule below. Without it, a flat button and a
-     neutral glow. */
-  --button-gradient: none;
-  --button-light: inset 0 1px 0 rgb(255 255 255 / 0.35); /* Light along the top. */
-  --button-dark: inset 0 -2px 0 rgb(0 0 0 / 0.2); /* Shade along the bottom. */
-  --button-contact: 0 1px 2px rgb(0 0 0 / 0.4); /* Where it meets the page. */
-  /* A soft glow beneath. The negative spread keeps it under the button rather
-     than around it. */
-  --button-glow: 0 4px 10px -4px rgb(0 0 0 / 0.2);
-  --button-shadow:
-    var(--button-light),
-    var(--button-dark),
-    var(--button-contact),
-    var(--button-glow);
-  /* Pressed, the light goes out and the shade moves inside. */
-  --button-shadow-pressed: inset 0 1px 3px rgb(0 0 0 / 0.2);
-  /* Hover only brightens, and barely. Nothing moves or grows. */
-  --button-hover: brightness(1.03);
   --shadow-card: 0 25px 50px -12px rgb(0 0 0 / 0.25);
 }
 
-/* Darker versions of the button's colour, for everything but the light along the
-   top, so its darkest edge is still its own colour. Only the lightness moves: mixing with
-   black lowers the saturation too, and turned the coral brown. */
 @supports (color: oklch(from red l c h)) {
   :root {
-    --button-gradient: linear-gradient(
-      var(--button-color),
-      oklch(from var(--button-color) calc(l - 0.06) c h)
-    );
-    --button-dark: inset 0 -2px 0 oklch(from var(--button-color) calc(l - 0.17) c h);
-    --button-contact: 0 1px 2px oklch(from var(--button-color) calc(l - 0.34) c h);
-    --button-glow: 0 4px 10px -4px
-      oklch(from var(--button-color) calc(l - 0.14) c h / 0.6);
-    --button-shadow-pressed: inset 0 1px 3px
-      oklch(from var(--button-color) calc(l - 0.24) c h);
-
     /* The link's colour, turned a quarter round either way: for a blue, a
        green and a violet. At least a little saturated, or a greyish
        link would give two greys nobody could tell apart. Its lightness is

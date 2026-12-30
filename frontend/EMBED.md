@@ -92,6 +92,7 @@ page, so a host can light up something outside the chat while it works —
 | `bubble` | Every message, a question or a reply. |
 | `user-bubble`, `bot-bubble` | A question and a reply, each also a `bubble`. |
 | `send` | The send button, inside the box at its end, centred in a one-line field's height. Its colours are `--chat-send-bg` and `--chat-send-icon`; the part is for its shape. |
+| `starter` | Each question offered under the greeting, until the first is asked. A button like the send button, in `--chat-starter-bg` and `--chat-starter-text`; the part is for its shape. |
 | `jump` | The button to the end of the conversation, shown while there is more below than fits: round, in the raised surface, centred over the conversation's foot. |
 
 ```css
@@ -169,6 +170,7 @@ one of these moves that part alone:
 | `--chat-input-bg`, `--chat-input-text`, `--chat-input-placeholder`, `--chat-input-border` | The input | `--chat-panel-alt`, `--chat-text`, `--chat-text-muted`, `--chat-border` |
 | `--chat-input-focus` | The input's border and glow on focus | `--chat-accent` |
 | `--chat-send-bg`, `--chat-send-icon` | The send button | `--chat-accent`, `--chat-on-accent` |
+| `--chat-starter-bg`, `--chat-starter-text` | The questions offered under the greeting | `--chat-accent` at 28% into `--chat-panel-alt`, `--chat-text` |
 | `--chat-badge-bg`, `--chat-badge-text` | The questions-left pill | `--chat-panel-alt`, `--chat-text-muted` |
 
 `src/app/theme.css` sets every one of them for the standalone site, and reads

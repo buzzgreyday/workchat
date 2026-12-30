@@ -404,6 +404,29 @@
       "must_include_any": ["despatch", "price catalogue", "erp"]
     },
     {
+      "id": 68,
+      "probes": "starter",
+      "question": "What problem has he solved that shows how he works?",
+      "expect": "covered",
+      "must_include_any": ["despatch", "packing slip", "discount", "price catalogue"],
+      "note": "Offered as a button under the greeting (STARTER_QUESTIONS in frontend/src/lib/copy.ts), as are the next two. Often the first answer a hirer reads."
+    },
+    {
+      "id": 69,
+      "probes": "starter",
+      "question": "What is he strongest at, and where is he still learning?",
+      "expect": "covered",
+      "links": [["python", "backend"], ["learning", "limited", "lightly", "smaller", "less experience", "newer", "early", "since 2025", "january 2025", "grow", "deeper"]],
+      "note": "Both halves, or it dodged the harder one. An honest gap in the words of a denial ('does not have experience') scores WRONG NEGATIVE: read the reply before believing it."
+    },
+    {
+      "id": 70,
+      "probes": "starter",
+      "question": "What is he looking for next?",
+      "expect": "covered",
+      "must_include_any": ["responsib", "design", "full-stack", "full stack"]
+    },
+    {
       "id": 48,
       "probes": "link",
       "question": "How does his philosophy degree show up in his actual work?",

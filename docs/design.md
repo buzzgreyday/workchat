@@ -109,6 +109,18 @@ public repository.
 | Avatars | None. The bubbles' sides say who is speaking. |
 | Motion | Named `--motion-*` durations, each project its own. Anything that moves holds still under `prefers-reduced-motion: reduce` |
 
+### Questions to start with
+
+Three, under the greeting, until the first question is asked. They are
+`.button`, with its gradient, its shadows and its press, in another colour: the
+raised surface with some of the accent in it, a steel blue here. Not coral,
+since three coral buttons would leave nothing to be the one thing to press.
+Each button works its shading out from its own colour, so a new colour needs
+no shadows of its own.
+
+Their corners are squircles where the browser can draw them, and the controls'
+14px where it cannot (Safari and Firefox, in December 2026).
+
 ### Code and tables in a reply
 
 One frame holds whatever a reply shows rather than says: code and tables now,

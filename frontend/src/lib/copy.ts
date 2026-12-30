@@ -42,6 +42,20 @@ export const RETRIES_SPENT_MESSAGE =
   "I've tried that one as many times as I can, and it's still not working. " +
   "Give it a little while before asking again.";
 
+/**
+ * The questions offered under the greeting, first to last: how he works, how
+ * good he is, and whether he fits. Each spends one of a visitor's few
+ * questions, so each has to be answered well. They are in the eval set too
+ * (backend/tests/evals/questions.json), and a test fails if one is not:
+ * change a question here and there together.
+ */
+export const STARTER_QUESTIONS = [
+  "What problem has he solved that shows how he works?",
+  "What is he strongest at, and where is he still learning?",
+  "What is he looking for next?",
+];
+export const STARTERS_LABEL = "Questions to start with";
+
 /** The buttons on code in a reply, and what the copy button says it did. */
 export const CODE_COPY = "Copy code";
 export const CODE_COPIED = "Copied";

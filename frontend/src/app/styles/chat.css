@@ -425,9 +425,34 @@
     color: var(--chat-send-bg);
   }
 
-  /* The one kind of button: the send colour, with the gradient and four
-     shadows in globals.css. Anything else named here changes its size, never what it is. */
+  /* The one kind of button: a colour, a gradient and four shadows, as if lit
+     from above. Anything else named here changes its size or its colour, never
+     what it is.
+
+     The gradient and the shadows are worked out here, on the button, and not
+     once for the page: so one that sets `--button-color` gets its own shade
+     and its own glow, not the send button's. */
   .button {
+    --button-color: var(--chat-send-bg);
+    /* Without relative colours, a flat button and a neutral glow. The
+       @supports rule below has the real ones. */
+    --button-gradient: none;
+    --button-light: inset 0 1px 0 rgb(255 255 255 / 0.35); /* Light along the top. */
+    --button-dark: inset 0 -2px 0 rgb(0 0 0 / 0.2); /* Shade along the bottom. */
+    --button-contact: 0 1px 2px rgb(0 0 0 / 0.4); /* Where it meets the page. */
+    /* A soft glow beneath. The negative spread keeps it under the button rather
+       than around it. */
+    --button-glow: 0 4px 10px -4px rgb(0 0 0 / 0.2);
+    --button-shadow:
+      var(--button-light),
+      var(--button-dark),
+      var(--button-contact),
+      var(--button-glow);
+    /* Pressed, the light goes out and the shade moves inside. */
+    --button-shadow-pressed: inset 0 1px 3px rgb(0 0 0 / 0.2);
+    /* Hover only brightens, and barely. Nothing moves or grows. */
+    --button-hover: brightness(1.03);
+
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
@@ -450,6 +475,25 @@
     user-select: none;
     box-shadow: var(--button-shadow);
     transition: var(--motion-all);
+  }
+
+  /* Darker versions of the button's colour, for everything but the light along
+     the top, so its darkest edge is still its own colour. Only the lightness
+     moves: mixing with black lowers the saturation too, and turned the coral
+     brown. */
+  @supports (color: oklch(from red l c h)) {
+    .button {
+      --button-gradient: linear-gradient(
+        var(--button-color),
+        oklch(from var(--button-color) calc(l - 0.06) c h)
+      );
+      --button-dark: inset 0 -2px 0 oklch(from var(--button-color) calc(l - 0.17) c h);
+      --button-contact: 0 1px 2px oklch(from var(--button-color) calc(l - 0.34) c h);
+      --button-glow: 0 4px 10px -4px
+        oklch(from var(--button-color) calc(l - 0.14) c h / 0.6);
+      --button-shadow-pressed: inset 0 1px 3px
+        oklch(from var(--button-color) calc(l - 0.24) c h);
+    }
   }
 
   .button svg {
@@ -523,5 +567,42 @@
     align-self: flex-start;
     max-width: 100%;
     white-space: normal;
+  }
+
+  /* Questions to start with, under the greeting (Starters.tsx). */
+  .starters {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  /* The button, in a colour of its own, as wide as the chat and as tall as its
+     question needs. The light along the top is dimmed: made for Send's bright
+     colour, it drew a white line on a dark one. */
+  .button-starter {
+    --button-color: var(--chat-starter-bg);
+    --button-light: inset 0 1px 0 rgb(255 255 255 / 0.14);
+
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    color: var(--chat-starter-text);
+    text-align: start;
+    white-space: normal;
+    cursor: pointer;
+  }
+
+  .button-starter svg {
+    opacity: 0.6;
+  }
+
+  /* A squircle: a corner that eases into its sides. It looks tighter than a
+     round one of the same size, so it is given more. A browser without the
+     property keeps the round corner every other control has. */
+  @supports (corner-shape: squircle) {
+    .button-starter {
+      border-radius: calc(var(--radius-control) * 1.75);
+      corner-shape: squircle;
+    }
   }
 }
