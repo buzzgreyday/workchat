@@ -576,10 +576,19 @@
 
   /* Questions to start with, under the greeting (Starters.tsx). */
   .starters {
-    display: grid;
+    display: none;
     gap: 0.75rem;
     /* As wide as an answer gets, so the column keeps one right-hand edge. */
     max-width: var(--bubble-max-width);
+  }
+
+  /* Shown while the box to type in is open and empty and nothing has been
+     asked: a visitor with a question of their own needs none of these. Shut,
+     while a session opens or when there is nothing to ask with, the box says
+     no to them too. */
+  .chat-log:has(.composer-field:enabled:placeholder-shown):not(:has(.message-user))
+    .starters {
+    display: grid;
   }
 
   /* The button in a colour of its own, as wide as an answer and as tall as its

@@ -146,6 +146,7 @@ for (const [surface, open] of Object.entries(SURFACES)) {
     await expect(page.locator(".chat-dock :focus")).toHaveCount(1);
   });
 }
+
 test("they do not come back with a conversation after a reload", async ({ page }) => {
   await mockBackend(page, { stream: replyWith("An answer.") });
   await openChat(page);
@@ -158,8 +159,9 @@ test("they do not come back with a conversation after a reload", async ({ page }
   await expect(starters(page)).toHaveCount(0);
 });
 
+/** The ones that show: they are always on the page, and CSS says when. */
 function starters(page: Page) {
-  return page.locator(".button-starter");
+  return page.locator(".button-starter:visible");
 }
 
 /**
